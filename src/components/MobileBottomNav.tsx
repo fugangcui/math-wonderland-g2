@@ -13,7 +13,7 @@ const TABS: { key: MobileTabKey; label: string; icon: React.ComponentType<{ clas
   { key: 'home', label: '首页', icon: Map },
   { key: 'arena', label: '亲子PK', icon: Gamepad2 },
   { key: 'toolbox', label: '教具箱', icon: Wrench },
-  { key: 'catcafe', label: '猫咖', icon: PawPrint },
+  { key: 'catcafe', label: '萌宠', icon: PawPrint },
   { key: 'dashboard', label: '学情', icon: BarChart3 }
 ];
 

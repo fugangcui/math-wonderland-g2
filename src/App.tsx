@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getNextCatBuddy } from './data/cats';
+import { getNextCatBuddy, pickBuddyForCategory } from './data/cats';
 import { generateDailyQuestions, generateStageQuestions } from './data/generators';
 import { getAnyOlympiadHallById, getAnyUnitById, getMathBookById } from './data/mathBooks';
 import type { MathBookId, MathQuestion, OlympiadTopicId, StageKind, UnitId } from './types';
@@ -450,10 +450,13 @@ export const App: React.FC = () => {
           <WorldMap
             profile={activeProfile}
             parentMode={appState.settings.parentMode}
-            onChangeBook={handleChangeBook}
             onSwitchCat={() => {
               const nextCat = getNextCatBuddy(activeProfile.favoriteCatId);
               updateActiveProfile((p) => ({ ...p, favoriteCatId: nextCat.id }));
+            }}
+            onSelectPetCategory={(category) => {
+              const nextPet = pickBuddyForCategory(category, activeProfile.favoriteCatId);
+              updateActiveProfile((p) => ({ ...p, favoriteCatId: nextPet.id }));
             }}
             onToggleSkipUnit={(unitId) => updateActiveProfile((p) => toggleUnitSkipped(p, unitId))}
             onUpdateCounts={handleUpdateCounts}
@@ -600,7 +603,7 @@ export const App: React.FC = () => {
       </main>
 
       <footer className="no-print hidden md:block text-center py-4 text-xs font-bold text-[#9C9184] border-t border-[#F1E5D4] bg-[#FFFBF2]/70">
-        🐱 喵喵数学乐园 · 北师大版小学数学 2~6 年级同步互动与思维提优 · 小猫伴学，爱上思考
+        🐾 喵喵数学乐园 · 北师大版小学数学 2~6 年级同步互动与思维提优 · 萌宠伴学，爱上思考
       </footer>
 
       {view.name !== 'quiz' && (

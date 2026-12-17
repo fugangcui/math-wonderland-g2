@@ -12,9 +12,9 @@ import {
   Star,
   Wrench
 } from 'lucide-react';
-import { getCatBuddyById } from '../data/cats';
-import { getMathBookById, MATH_BOOKS } from '../data/mathBooks';
-import type { ChildProfile, MathBookId, OlympiadTopicId, UnitId } from '../types';
+import { getCatBuddyById, getPetCategoryMeta, PET_CATEGORIES, type PetCategory } from '../data/cats';
+import { getMathBookById } from '../data/mathBooks';
+import type { ChildProfile, OlympiadTopicId, UnitId } from '../types';
 import { sound } from '../utils/sound';
 import { getTodayStr } from '../utils/storage';
 import { CatBuddyCard } from './CatBuddyCard';
@@ -22,8 +22,8 @@ import { CatBuddyCard } from './CatBuddyCard';
 interface WorldMapProps {
   profile: ChildProfile;
   parentMode: boolean;
-  onChangeBook: (bookId: MathBookId) => void;
   onSwitchCat: () => void;
+  onSelectPetCategory: (category: PetCategory) => void;
   onToggleSkipUnit: (unitId: UnitId) => void;
   onUpdateCounts: (dailyCount: number, stageCount: number) => void;
   onSelectUnit: (unitId: UnitId) => void;
@@ -38,8 +38,8 @@ interface WorldMapProps {
 export const WorldMap: React.FC<WorldMapProps> = ({
   profile,
   parentMode,
-  onChangeBook,
   onSwitchCat,
+  onSelectPetCategory,
   onToggleSkipUnit,
   onUpdateCounts,
   onSelectUnit,
@@ -53,7 +53,8 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   const [showCountPanel, setShowCountPanel] = useState(false);
 
   const book = getMathBookById(profile.activeBookId);
-  const cat = getCatBuddyById(profile.favoriteCatId);
+  const pet = getCatBuddyById(profile.favoriteCatId);
+  const petTheme = getPetCategoryMeta(pet.category);
   const dailyDone = profile.dailyCompletedDate === getTodayStr();
   const dailyCount = profile.dailyQuestionCount ?? 5;
   const stageCount = profile.stageQuestionCount ?? 5;
@@ -75,8 +76,8 @@ export const WorldMap: React.FC<WorldMapProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto px-3 sm:px-5 py-5 space-y-6">
-      {/* 顶部小猫伴学主卡 */}
-      <section className="toy-card p-4 sm:p-6 bg-gradient-to-br from-[#FFFDF7] via-[#FFF6E5] to-[#FFEED8] space-y-4">
+      {/* 顶部萌宠伴学主卡（配色随所选小动物主题自然切换） */}
+      <section className={`toy-card p-4 sm:p-6 bg-gradient-to-br ${petTheme.heroGradient} space-y-4 transition-colors`}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <CatBuddyCard
             catId={profile.favoriteCatId}
@@ -86,7 +87,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
             message={
               parentMode
                 ? `家长伴学已开启！当前为北师大版${book.label}（${book.units.length}个单元 + ${book.olympiadHalls.length}座奥数馆），每题都配讲题要点与提问话术。`
-                : `${cat.cheerLine} 今天和${cat.name}一起闯北师大${book.label}吧！`
+                : `${pet.cheerLine} 今天和${pet.name}一起闯北师大${book.label}吧！`
             }
           />
 
@@ -111,7 +112,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                 {dailyCount === 0
                   ? '每日热身 0题'
                   : dailyDone
-                    ? `今日已打卡 ✓`
+                    ? '今日已打卡 ✓'
                     : `每日热身(${dailyCount}题)`}
               </span>
             </button>
@@ -130,8 +131,34 @@ export const WorldMap: React.FC<WorldMapProps> = ({
           </div>
         </div>
 
+        {/* 一键切换萌宠小动物主题（小猫 / 小狗 / 小松鼠 / 小鸭子 / 小雪人 / 更多） */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {PET_CATEGORIES.map((cat) => {
+            const isActive = pet.category === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  sound.pop();
+                  onSelectPetCategory(cat.id);
+                }}
+                className={`px-2.5 py-1 rounded-full border text-xs font-black inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
+                  isActive
+                    ? `${cat.activeChipClass} shadow-xs`
+                    : 'bg-white/80 border-[#E8D8C3] text-[#5C4E42] hover:bg-white'
+                }`}
+                title={`切换为${cat.label}主题（再点可换下一只）`}
+              >
+                <span>{cat.emoji}</span>
+                <span>{cat.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* 精简快捷工具条 + 调题数开关 */}
-        <div className="pt-3 border-t border-[#EED9B8] flex flex-wrap items-center justify-between gap-2">
+        <div className="pt-3 border-t border-black/8 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -153,7 +180,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
               className="px-3 py-1.5 rounded-xl bg-white/85 border border-[#EBD6B7] text-xs font-black text-[#C93B1B] inline-flex items-center gap-1 whitespace-nowrap hover:bg-white"
             >
               <PawPrint className="w-3.5 h-3.5 shrink-0" />
-              <span>猫咖({profile.stars}⭐)</span>
+              <span>萌宠馆({profile.stars}⭐)</span>
             </button>
             <button
               type="button"
@@ -257,28 +284,6 @@ export const WorldMap: React.FC<WorldMapProps> = ({
             </div>
           </div>
         )}
-      </section>
-
-      {/* 年级教材一键横滑速切条（2上 ~ 6下） */}
-      <section className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        {MATH_BOOKS.map((b) => {
-          const isCur = b.id === book.id;
-          return (
-            <button
-              key={b.id}
-              type="button"
-              onClick={() => {
-                sound.pop();
-                onChangeBook(b.id);
-              }}
-              className={`toy-btn px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap shrink-0 ${
-                isCur ? 'toy-btn-coral' : 'toy-btn-cream'
-              }`}
-            >
-              {b.shortLabel}
-            </button>
-          );
-        })}
       </section>
 
       {/* 区块一：当前册同步单元地图 */}
