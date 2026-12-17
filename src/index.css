@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --paper-bg: #FFFBF2;
+    --paper-card: #FFFFFF;
+    --paper-warm: #FEF3DF;
+    --ink-main: #2D2A32;
+    --ink-soft: #635D6B;
+    --coral: #FF7A59;
+    --mint: #20B2A6;
+    --sun: #FFB703;
+    --sky: #3E9CE6;
+    --violet: #7D62C9;
+  }
+
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Rounded Mplus 1c", ui-rounded, system-ui, -apple-system, sans-serif;
+    background-color: var(--paper-bg);
+    background-image:
+      radial-gradient(circle at 12% 18%, rgba(255, 183, 3, 0.11) 0, transparent 28%),
+      radial-gradient(circle at 88% 12%, rgba(32, 178, 166, 0.10) 0, transparent 26%),
+      radial-gradient(circle at 50% 92%, rgba(255, 122, 89, 0.09) 0, transparent 32%);
+    background-attachment: fixed;
+    color: var(--ink-main);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    overscroll-behavior-y: none;
+    overflow-x: hidden;
+  }
+
+  /* 防止 iOS Safari 聚焦输入框时自动放大页面 */
+  input, select, textarea {
+    font-size: 16px;
+  }
+}
+
+/* iPhone 刘海屏 & 底部小白条安全区工具类 */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@layer components {
+  /* 绘本立体按钮与积木卡片 */
+  .toy-card {
+    background-color: #ffffff;
+    border: 2.5px solid #f0e4d3;
+    border-radius: 1.5rem;
+    box-shadow: 0 6px 0 #ead9c3, 0 12px 24px rgba(133, 98, 56, 0.08);
+  }
+
+  .toy-card-soft {
+    background-color: #fffdf8;
+    border: 2px solid #f1e5d4;
+    border-radius: 1.25rem;
+    box-shadow: 0 4px 0 #efe2cf;
+  }
+
+  .toy-btn {
+    transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  .toy-btn:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18) !important;
+  }
+
+  .toy-btn-coral {
+    background: linear-gradient(180deg, #ff8f70 0%, #ff6b47 100%);
+    color: #fff;
+    box-shadow: 0 5px 0 #d94c2c;
+  }
+
+  .toy-btn-mint {
+    background: linear-gradient(180deg, #32cbbd 0%, #1ea89c 100%);
+    color: #fff;
+    box-shadow: 0 5px 0 #157d74;
+  }
+
+  .toy-btn-sun {
+    background: linear-gradient(180deg, #ffd147 0%, #f5a600 100%);
+    color: #3d2800;
+    box-shadow: 0 5px 0 #c78300;
+  }
+
+  .toy-btn-sky {
+    background: linear-gradient(180deg, #59b2f5 0%, #348fd9 100%);
+    color: #fff;
+    box-shadow: 0 5px 0 #236ca8;
+  }
+
+  .toy-btn-violet {
+    background: linear-gradient(180deg, #957be0 0%, #7354c4 100%);
+    color: #fff;
+    box-shadow: 0 5px 0 #533899;
+  }
+
+  .toy-btn-cream {
+    background-color: #fff8eb;
+    color: #4a3f35;
+    border: 2px solid #ecd9be;
+    box-shadow: 0 4px 0 #e3ccb0;
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes popIn {
+  0% { transform: scale(0.86); opacity: 0; }
+  70% { transform: scale(1.03); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-4deg); }
+  75% { transform: rotate(4deg); }
+}
+
+@keyframes confettiFall {
+  0% { transform: translateY(-16px) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(110px) rotate(320deg); opacity: 0; }
+}
+
+.animate-float {
+  animation: floatSlow 3.2s ease-in-out infinite;
+}
+
+.animate-pop {
+  animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-wiggle {
+  animation: wiggle 0.35s ease-in-out;
+}
+
+/* 可打印 A4 亲子纸面挑战卡样式 */
+@media print {
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}

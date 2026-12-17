@@ -1,0 +1,26 @@
+{
+  "name": "数游奇境 · 北师大二年级上册数学大冒险",
+  "short_name": "数游奇境",
+  "description": "北师大版小学数学二年级上册互动绘本与思维提优奥数游戏，支持孩子自玩与家长伴学，适配 iPhone 和 iPad。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFFBF2",
+  "theme_color": "#FFFBF2",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

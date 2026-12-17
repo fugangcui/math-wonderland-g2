@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF9B6A"/>
+      <stop offset="55%" stop-color="#FF7247"/>
+      <stop offset="100%" stop-color="#F55B3B"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#FFF0D4"/>
+    </linearGradient>
+  </defs>
+  <!-- App icon background (full-bleed square so iOS/Android mask cleanly) -->
+  <rect width="512" height="512" rx="0" fill="url(#bg)"/>
+  <!-- Subtle decorative math sparkle & shapes -->
+  <circle cx="96" cy="96" r="22" fill="#FFD166" opacity="0.35"/>
+  <circle cx="424" cy="110" r="16" fill="#FFFFFF" opacity="0.3"/>
+  <text x="82" y="440" font-size="56" font-family="system-ui, sans-serif" font-weight="900" fill="#FFE8B6" opacity="0.45">+</text>
+  <text x="396" y="440" font-size="56" font-family="system-ui, sans-serif" font-weight="900" fill="#FFE8B6" opacity="0.45">×</text>
+
+  <!-- Warm inner medallion -->
+  <circle cx="256" cy="264" r="184" fill="url(#cream)" stroke="#FFE0A3" stroke-width="10"/>
+
+  <!-- Cute Fox Mascot -->
+  <!-- Ears -->
+  <polygon points="122,226 144,98 228,176" fill="#FF7A45" stroke="#B83B14" stroke-width="11" stroke-linejoin="round"/>
+  <polygon points="145,202 158,132 204,174" fill="#FFE0C2"/>
+  <polygon points="390,226 368,98 284,176" fill="#FF7A45" stroke="#B83B14" stroke-width="11" stroke-linejoin="round"/>
+  <polygon points="367,202 354,132 308,174" fill="#FFE0C2"/>
+
+  <!-- Face -->
+  <ellipse cx="256" cy="282" rx="146" ry="122" fill="#FF7A45" stroke="#B83B14" stroke-width="11"/>
+  <!-- Cream cheeks -->
+  <path d="M 116 296 Q 170 246 256 296 Q 342 246 396 296 Q 374 394 256 402 Q 138 394 116 296 Z" fill="#FFF7EB"/>
+
+  <!-- Eyes -->
+  <circle cx="200" cy="256" r="19" fill="#2D2A32"/>
+  <circle cx="206" cy="249" r="7" fill="#FFFFFF"/>
+  <circle cx="312" cy="256" r="19" fill="#2D2A32"/>
+  <circle cx="318" cy="249" r="7" fill="#FFFFFF"/>
+
+  <!-- Blush -->
+  <ellipse cx="154" cy="300" rx="22" ry="13" fill="#FFA69E" opacity="0.75"/>
+  <ellipse cx="358" cy="300" rx="22" ry="13" fill="#FFA69E" opacity="0.75"/>
+
+  <!-- Nose & happy smile -->
+  <ellipse cx="256" cy="296" rx="20" ry="14" fill="#3D2622"/>
+  <path d="M 220 326 Q 256 362 292 326" fill="none" stroke="#3D2622" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- Mini star badge on top -->
+  <circle cx="256" cy="108" r="38" fill="#FFB703" stroke="#FFFFFF" stroke-width="8"/>
+  <text x="256" y="119" text-anchor="middle" font-size="28" font-family="PingFang SC, Hiragino Sans GB, system-ui, sans-serif" font-weight="900" fill="#FFFFFF">2上</text>
+</svg>
