@@ -3,6 +3,7 @@ import { getNextCatBuddy, pickBuddyForCategory } from './data/cats';
 import { getAnyOlympiadHallById, getAnyUnitById, getMathBookById } from './data/mathBooks';
 import type { MathBookId, MathQuestion, OlympiadTopicId, StageKind, UnitId } from './types';
 import {
+  extractSyncCodeFromHash,
   isPristineDefaultState,
   loadSyncConfig,
   mergePersistedStates,
@@ -91,6 +92,7 @@ export const App: React.FC = () => {
     loadSyncConfig() ? 'synced' : 'disconnected'
   );
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncBanner, setSyncBanner] = useState<string | null>(null);
   const stateRef = useRef<PersistedState>(appState);
   const syncConfigRef = useRef<CloudSyncConfig | null>(syncConfig);
   const skipNextPushRef = useRef<boolean>(true);
@@ -170,7 +172,62 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (syncConfigRef.current) {
+    // Auto-bind seamlessly if navigated from English app via `#sync=CODE`
+    const incomingCode =
+      typeof window !== 'undefined' ? extractSyncCodeFromHash(window.location.hash) : null;
+    if (incomingCode) {
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {
+        // ignore
+      }
+      if (!syncConfigRef.current) {
+        void (async () => {
+          setSyncStatus('syncing');
+          setSyncError(null);
+          try {
+            const pulled = await pullCloudState(incomingCode);
+            if (pulled.exists && pulled.state) {
+              const localWasPristine = isPristineDefaultState(stateRef.current);
+              const merged = mergePersistedStates(stateRef.current, pulled.state, 'remote');
+              if (localWasPristine) {
+                skipNextPushRef.current = true;
+                setAppState(merged);
+                setSyncConfig({
+                  syncCode: incomingCode,
+                  cloudVersion: pulled.version,
+                  lastSyncedAt: pulled.updatedAt ?? new Date().toISOString()
+                });
+              } else {
+                const pushed = await pushWithSmartMerge(incomingCode, merged, pulled.version);
+                skipNextPushRef.current = true;
+                setAppState(pushed.state);
+                setSyncConfig({
+                  syncCode: incomingCode,
+                  cloudVersion: pushed.version,
+                  lastSyncedAt: pushed.updatedAt
+                });
+              }
+            } else {
+              const res = await pushWithSmartMerge(incomingCode, stateRef.current, 0);
+              setSyncConfig({
+                syncCode: incomingCode,
+                cloudVersion: res.version,
+                lastSyncedAt: res.updatedAt
+              });
+            }
+            setSyncStatus('synced');
+            setSyncBanner(`☁️ 已自动同步家庭口令「${incomingCode}」，英语和数学现已共用同一个码！`);
+            window.setTimeout(() => setSyncBanner(null), 5000);
+          } catch (e) {
+            setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error');
+            setSyncError(e instanceof Error ? e.message : '自动同步失败');
+          }
+        })();
+      } else if (syncConfigRef.current.syncCode === incomingCode) {
+        void runCloudPullAndMerge(syncConfigRef.current);
+      }
+    } else if (syncConfigRef.current) {
       void runCloudPullAndMerge(syncConfigRef.current);
     }
     const onOnline = () => {
@@ -484,6 +541,7 @@ export const App: React.FC = () => {
         showBackHome={view.name !== 'home'}
         eyeCareAlert={eyeCareAlert}
         syncStatus={syncStatus}
+        syncCode={syncConfig?.syncCode ?? null}
         onDismissEyeCare={() => setEyeCareAlert(false)}
         onGoHome={() => {
           setView({ name: 'home' });
@@ -514,6 +572,20 @@ export const App: React.FC = () => {
       />
 
       <main className={`flex-1 ${view.name === 'quiz' ? 'pb-10' : 'pb-24 md:pb-12'}`}>
+        {syncBanner && (
+          <div className="no-print max-w-5xl mx-auto px-3 sm:px-5 pt-3">
+            <div className="rounded-2xl bg-[#E8FBF2] border-2 border-[#8EE0B8] px-4 py-2.5 text-xs sm:text-sm font-black text-[#126142] flex items-center justify-between gap-2 animate-pop">
+              <span>{syncBanner}</span>
+              <button
+                type="button"
+                onClick={() => setSyncBanner(null)}
+                className="text-xs px-2 py-0.5 rounded-lg bg-white/80 text-[#126142] whitespace-nowrap shrink-0"
+              >
+                知道了
+              </button>
+            </div>
+          </div>
+        )}
         {view.name === 'home' && (
           <WorldMap
             profile={activeProfile}

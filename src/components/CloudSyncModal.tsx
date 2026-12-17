@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Cloud, CloudOff, Copy, Link2, RefreshCw, ShieldCheck, Sparkles, Unlink, X } from 'lucide-react';
 import {
+  buildCrossAppSyncUrl,
   generateFamilySyncCode,
   isValidSyncCode,
   normalizeSyncCodeInput,
@@ -240,6 +241,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 <span>断开同步</span>
               </button>
             </div>
+
+            <a
+              href={buildCrossAppSyncUrl('https://meow.thebesttools.net', config.syncCode)}
+              className="w-full rounded-2xl bg-[#FFF4E5] border-2 border-[#F5CBA0] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-black text-[#B84A07] hover:bg-[#FFEAD2] transition-colors"
+            >
+              <span>🇬🇧 用同一个码一键开启「喵喵英语乐园」同步</span>
+              <span className="whitespace-nowrap shrink-0">去同步 →</span>
+            </a>
           </div>
         ) : (
           <div className="space-y-4">

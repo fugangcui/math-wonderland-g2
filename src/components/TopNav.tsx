@@ -18,7 +18,7 @@ import {
 import { getCatBuddyById } from '../data/cats';
 import { getMathBookById } from '../data/mathBooks';
 import type { AppSettings, ChildProfile } from '../types';
-import type { CloudSyncStatus } from '../utils/cloudSync';
+import { buildCrossAppSyncUrl, type CloudSyncStatus } from '../utils/cloudSync';
 import { sound } from '../utils/sound';
 
 interface TopNavProps {
@@ -28,6 +28,7 @@ interface TopNavProps {
   showBackHome: boolean;
   eyeCareAlert: boolean;
   syncStatus: CloudSyncStatus;
+  syncCode?: string | null;
   onDismissEyeCare: () => void;
   onGoHome: () => void;
   onOpenSwitcher: (tab: 'textbook' | 'profiles') => void;
@@ -46,6 +47,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   showBackHome,
   eyeCareAlert,
   syncStatus,
+  syncCode,
   onDismissEyeCare,
   onGoHome,
   onOpenSwitcher,
@@ -345,11 +347,11 @@ export const TopNav: React.FC<TopNavProps> = ({
                 </button>
 
                 <a
-                  href="https://meow.thebesttools.net"
+                  href={buildCrossAppSyncUrl('https://meow.thebesttools.net', syncCode)}
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-[#FFF5E8] flex items-center justify-between text-xs font-black text-[#B84A07] whitespace-nowrap"
                 >
                   <span>🇬🇧 切换到喵喵英语乐园</span>
-                  <span className="text-[11px] opacity-75">→</span>
+                  <span className="text-[11px] opacity-80">{syncCode ? '带码直连 →' : '→'}</span>
                 </a>
               </div>
             )}

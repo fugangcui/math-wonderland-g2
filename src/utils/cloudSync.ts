@@ -56,6 +56,26 @@ export function isValidSyncCode(code: string): boolean {
   return c.length >= 6 && c.length <= 48 && /^[A-Z0-9_-]+$/.test(c);
 }
 
+/**
+ * Safely extract `#sync=CODE` from a URL hash (fragment never leaves browser to server logs).
+ */
+export function extractSyncCodeFromHash(hash: string): string | null {
+  if (!hash) return null;
+  const cleanedHash = hash.replace(/^#/, '');
+  const params = new URLSearchParams(cleanedHash);
+  const raw = params.get('sync');
+  if (!raw) return null;
+  const normalized = normalizeSyncCodeInput(raw);
+  return isValidSyncCode(normalized) ? normalized : null;
+}
+
+export function buildCrossAppSyncUrl(targetOrigin: string, syncCode?: string | null): string {
+  const base = targetOrigin.replace(/\/+$/, '');
+  if (!syncCode) return base;
+  const cleaned = normalizeSyncCodeInput(syncCode);
+  return isValidSyncCode(cleaned) ? `${base}/#sync=${encodeURIComponent(cleaned)}` : base;
+}
+
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function generateFamilySyncCode(): string {

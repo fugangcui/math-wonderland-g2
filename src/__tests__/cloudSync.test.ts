@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildCrossAppSyncUrl,
+  extractSyncCodeFromHash,
   generateFamilySyncCode,
   isPristineDefaultState,
   isValidSyncCode,
@@ -81,5 +83,15 @@ describe('Meow Math Cloud Sync Bidirectional Merge', () => {
     expect(p.stageProgress['4A-u3:challenge'].bestStars).toBe(2);
     // Newer skippedUnits timestamp from remote wins cleanly
     expect(p.skippedUnits).toEqual(['4A-u1', '4A-u4']);
+  });
+
+  it('builds and parses cross-app #sync hash safely', () => {
+    expect(buildCrossAppSyncUrl('https://meow.thebesttools.net', 'MEOW-7K9M-2P4X')).toBe(
+      'https://meow.thebesttools.net/#sync=MEOW-7K9M-2P4X'
+    );
+    expect(buildCrossAppSyncUrl('https://meow.thebesttools.net', null)).toBe('https://meow.thebesttools.net');
+    expect(extractSyncCodeFromHash('#sync=meow-7k9m-2p4x')).toBe('MEOW-7K9M-2P4X');
+    expect(extractSyncCodeFromHash('#sync=123')).toBeNull();
+    expect(extractSyncCodeFromHash('')).toBeNull();
   });
 });
