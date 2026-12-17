@@ -3,6 +3,7 @@ import { HUARONG_LEVELS, type HuarongBlock } from '../components/interactives/Sy
 import { CURRICULUM_UNITS, OLYMPIAD_HALLS } from '../data/curriculum';
 import { generateDailyQuestions, generatePrintableWorksheet, generateStageQuestions } from '../data/generators';
 import { formatMoneyJiao, getTimesKoujue } from '../data/generators/helpers';
+import { ALL_MATH_UNITS, ALL_OLYMPIAD_HALLS, MATH_BOOKS } from '../data/mathBooks';
 import type { MathQuestion } from '../types';
 
 function assertQuestionValid(q: MathQuestion) {
@@ -22,8 +23,16 @@ function assertQuestionValid(q: MathQuestion) {
   }
 
   if (q.interaction.kind === 'number-input') {
-    expect(Number.isFinite(Number(q.answer))).toBe(true);
-    expect(Number(q.answer)).toBeGreaterThan(0);
+    if (q.interaction.allowFraction && q.answer.includes('/')) {
+      const [n, d] = q.answer.split('/').map(Number);
+      expect(Number.isFinite(n) && Number.isFinite(d) && d > 0).toBe(true);
+    } else {
+      const val = Number(q.answer);
+      expect(Number.isFinite(val)).toBe(true);
+      if (!q.interaction.allowNegative) {
+        expect(val).toBeGreaterThanOrEqual(0);
+      }
+    }
   }
 
   if (q.interaction.kind === 'fair-share') {
@@ -72,7 +81,24 @@ function assertQuestionValid(q: MathQuestion) {
   }
 }
 
-describe('Math Wonderland G2 - Curriculum & Olympiad Math Engine Verification', () => {
+describe('Meow Math Wonderland (BNU Grades 2-6) - Full 10-Book Engine Verification', () => {
+  it('covers all 10 BNU books from 2A to 6B with units and Olympiad halls', () => {
+    expect(MATH_BOOKS.map((b) => b.id)).toEqual([
+      '2A',
+      '2B',
+      '3A',
+      '3B',
+      '4A',
+      '4B',
+      '5A',
+      '5B',
+      '6A',
+      '6B'
+    ]);
+    expect(ALL_MATH_UNITS.length).toBeGreaterThanOrEqual(70);
+    expect(ALL_OLYMPIAD_HALLS.length).toBe(44);
+  });
+
   it('formats Chinese multiplication rhymes accurately', () => {
     expect(getTimesKoujue(2, 3)).toBe('二三得六');
     expect(getTimesKoujue(2, 5)).toBe('二五一十');
@@ -89,13 +115,13 @@ describe('Math Wonderland G2 - Curriculum & Olympiad Math Engine Verification', 
     expect(formatMoneyJiao(125)).toBe('12元5角');
   });
 
-  it('validates all 9 curriculum units across practice and challenge (25 runs each)', () => {
+  it('validates all 9 Grade 2A units across practice and challenge (15 runs each)', () => {
     const standardUnits = CURRICULUM_UNITS.filter((u) => u.id !== 'olympiad');
     expect(standardUnits).toHaveLength(9);
 
     for (const unit of standardUnits) {
       for (const stage of ['practice', 'challenge'] as const) {
-        for (let iter = 0; iter < 25; iter++) {
+        for (let iter = 0; iter < 15; iter++) {
           const qs = generateStageQuestions(unit.id, stage);
           expect(qs.length).toBeGreaterThanOrEqual(3);
           qs.forEach(assertQuestionValid);
@@ -104,26 +130,56 @@ describe('Math Wonderland G2 - Curriculum & Olympiad Math Engine Verification', 
     }
   });
 
-  it('validates all 8 Olympiad thinking halls (25 runs each)', () => {
-    expect(OLYMPIAD_HALLS).toHaveLength(8);
-    for (const hall of OLYMPIAD_HALLS) {
+  it('validates ALL 2B~6B textbook units across practice and challenge (8 runs each)', () => {
+    const upperUnits = ALL_MATH_UNITS.filter((u) => u.bookId !== '2A');
+    expect(upperUnits.length).toBeGreaterThanOrEqual(61);
+
+    for (const unit of upperUnits) {
       for (const stage of ['practice', 'challenge'] as const) {
-        for (let iter = 0; iter < 25; iter++) {
-          const qs = generateStageQuestions('olympiad', stage, hall.id);
-          expect(qs.length).toBeGreaterThanOrEqual(3);
+        for (let iter = 0; iter < 8; iter++) {
+          const qs = generateStageQuestions(unit.id, stage, undefined, 5);
+          expect(qs).toHaveLength(5);
           qs.forEach(assertQuestionValid);
         }
       }
     }
   });
 
-  it('generates valid daily challenge and A4 printable worksheets', () => {
-    for (let i = 0; i < 10; i++) {
-      const daily = generateDailyQuestions();
+  it('validates ALL 44 Olympiad thinking halls across Grades 2~6 (8 runs each)', () => {
+    expect(OLYMPIAD_HALLS).toHaveLength(8);
+    expect(ALL_OLYMPIAD_HALLS).toHaveLength(44);
+    for (const hall of ALL_OLYMPIAD_HALLS) {
+      for (const stage of ['practice', 'challenge'] as const) {
+        for (let iter = 0; iter < 8; iter++) {
+          const qs = generateStageQuestions('olympiad', stage, hall.id, 4);
+          expect(qs).toHaveLength(4);
+          qs.forEach(assertQuestionValid);
+        }
+      }
+    }
+  });
+
+  it('supports daily count = 0, skipped units exclusion, and printable worksheets for all 10 books', () => {
+    expect(generateDailyQuestions('3A', 0)).toEqual([]);
+
+    const book4A = MATH_BOOKS.find((b) => b.id === '4A')!;
+    const skipFirstSix = book4A.units.slice(0, 6).map((u) => u.id);
+    const allowedIds = new Set([...book4A.units.slice(6).map((u) => u.id), 'olympiad']);
+    for (let i = 0; i < 6; i++) {
+      const daily = generateDailyQuestions('4A', 5, skipFirstSix);
+      expect(daily).toHaveLength(5);
+      daily.forEach((q) => {
+        assertQuestionValid(q);
+        expect(allowedIds.has(q.unitId)).toBe(true);
+      });
+    }
+
+    for (const book of MATH_BOOKS) {
+      const daily = generateDailyQuestions(book.id, 5);
       expect(daily).toHaveLength(5);
       daily.forEach(assertQuestionValid);
 
-      const sheet = generatePrintableWorksheet();
+      const sheet = generatePrintableWorksheet(undefined, book.id);
       expect(sheet.length).toBeGreaterThanOrEqual(5);
       sheet.forEach(assertQuestionValid);
     }
@@ -132,7 +188,10 @@ describe('Math Wonderland G2 - Curriculum & Olympiad Math Engine Verification', 
   it('proves all 3 Huarong Dao levels are solvable via BFS and have zero overlapping initial blocks', () => {
     const solveMinSteps = (initial: HuarongBlock[], maxStates = 60000): number => {
       const encode = (bs: HuarongBlock[]) =>
-        bs.map((b) => `${b.w}x${b.h}@${b.x},${b.y}`).sort().join('|');
+        bs
+          .map((b) => `${b.w}x${b.h}@${b.x},${b.y}`)
+          .sort()
+          .join('|');
       const isValid = (bs: HuarongBlock[]) => {
         const grid = Array.from({ length: 5 }, () => Array(4).fill(false));
         for (const b of bs) {

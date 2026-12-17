@@ -66,3 +66,59 @@ export function getTimesKoujue(a: number, b: number): string {
             : `${CN_DIGITS[Math.floor(prod / 10)]}十${CN_DIGITS[prod % 10]}`;
   return `${CN_DIGITS[small]}${CN_DIGITS[big]}${prodStr}`;
 }
+
+export function gcd(a: number, b: number): number {
+  let x = Math.abs(Math.round(a));
+  let y = Math.abs(Math.round(b));
+  while (y !== 0) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x || 1;
+}
+
+export function lcm(a: number, b: number): number {
+  return Math.abs(Math.round(a) * Math.round(b)) / gcd(a, b);
+}
+
+export function formatFrac(num: number, den: number): string {
+  const g = gcd(num, den);
+  const n = Math.round(num / g);
+  const d = Math.round(den / g);
+  return d === 1 ? String(n) : `${n}/${d}`;
+}
+
+export function fmtDec(n: number, maxDecimals = 2): string {
+  const fixed = Number(n.toFixed(maxDecimals));
+  return String(fixed);
+}
+
+export function makeUniqueOptions(answer: string, distractors: string[]): string[] {
+  const set = new Set<string>([answer]);
+  for (const d of distractors) {
+    if (d && d !== answer) set.add(d);
+    if (set.size >= 4) break;
+  }
+  return shuffle(Array.from(set));
+}
+
+export function makeDecimalOptions(answer: number, offsets: number[], decimals = 2, allowNeg = false): string[] {
+  const ansStr = fmtDec(answer, decimals);
+  const set = new Set<string>([ansStr]);
+  for (const off of offsets) {
+    const v = Number((answer + off).toFixed(decimals));
+    if (!allowNeg && v < 0) continue;
+    const s = fmtDec(v, decimals);
+    if (s !== ansStr) set.add(s);
+    if (set.size >= 4) break;
+  }
+  let step = Math.pow(10, -decimals);
+  let guard = 0;
+  while (set.size < 4 && guard < 30) {
+    guard++;
+    const v = Number((answer + step * guard).toFixed(decimals));
+    set.add(fmtDec(v, decimals));
+  }
+  return shuffle(Array.from(set));
+}

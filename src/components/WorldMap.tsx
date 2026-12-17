@@ -1,36 +1,64 @@
-import React from 'react';
-import { Award, BarChart3, Flame, Gamepad2, Sparkles, Star, Wrench } from 'lucide-react';
-import { CURRICULUM_UNITS, OLYMPIAD_HALLS } from '../data/curriculum';
-import type { ChildProfile, OlympiadTopicId, UnitId } from '../types';
+import React, { useState } from 'react';
+import {
+  BarChart3,
+  Check,
+  Flame,
+  Gamepad2,
+  Minus,
+  PawPrint,
+  Plus,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Wrench
+} from 'lucide-react';
+import { getCatBuddyById } from '../data/cats';
+import { getMathBookById, MATH_BOOKS } from '../data/mathBooks';
+import type { ChildProfile, MathBookId, OlympiadTopicId, UnitId } from '../types';
 import { sound } from '../utils/sound';
 import { getTodayStr } from '../utils/storage';
-import { FoxMascot } from './FoxMascot';
+import { CatBuddyCard } from './CatBuddyCard';
 
 interface WorldMapProps {
   profile: ChildProfile;
   parentMode: boolean;
+  onChangeBook: (bookId: MathBookId) => void;
+  onSwitchCat: () => void;
+  onToggleSkipUnit: (unitId: UnitId) => void;
+  onUpdateCounts: (dailyCount: number, stageCount: number) => void;
   onSelectUnit: (unitId: UnitId) => void;
   onSelectOlympiadHall: (topic: OlympiadTopicId) => void;
   onOpenDaily: () => void;
   onOpenArena: () => void;
   onOpenToolbox: () => void;
-  onOpenTreehouse: () => void;
+  onOpenCatCafe: () => void;
   onOpenParentDashboard: () => void;
 }
 
 export const WorldMap: React.FC<WorldMapProps> = ({
   profile,
   parentMode,
+  onChangeBook,
+  onSwitchCat,
+  onToggleSkipUnit,
+  onUpdateCounts,
   onSelectUnit,
   onSelectOlympiadHall,
   onOpenDaily,
   onOpenArena,
   onOpenToolbox,
-  onOpenTreehouse,
+  onOpenCatCafe,
   onOpenParentDashboard
 }) => {
-  const standardUnits = CURRICULUM_UNITS.filter((u) => u.id !== 'olympiad');
+  const [showCountPanel, setShowCountPanel] = useState(false);
+
+  const book = getMathBookById(profile.activeBookId);
+  const cat = getCatBuddyById(profile.favoriteCatId);
   const dailyDone = profile.dailyCompletedDate === getTodayStr();
+  const dailyCount = profile.dailyQuestionCount ?? 5;
+  const stageCount = profile.stageQuestionCount ?? 5;
+  const skippedSet = new Set(profile.skippedUnits ?? []);
+  const skippedInBook = book.units.filter((u) => skippedSet.has(u.id)).length;
 
   const getUnitStars = (unitId: UnitId) => {
     const p = profile.stageProgress[`${unitId}:practice`]?.bestStars ?? 0;
@@ -45,138 +73,298 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     return p + c;
   };
 
-  const totalTreasures = profile.unlockedTreasures.length;
-
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-5 py-6 space-y-8">
-      {/* 顶部绘本冒险欢迎横幅 */}
-      <section className="toy-card p-5 sm:p-6 bg-gradient-to-br from-[#FFFDF7] via-[#FFF6E5] to-[#FFEAD0] relative overflow-hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <FoxMascot
+    <div className="max-w-5xl mx-auto px-3 sm:px-5 py-5 space-y-6">
+      {/* 顶部小猫伴学主卡 */}
+      <section className="toy-card p-4 sm:p-6 bg-gradient-to-br from-[#FFFDF7] via-[#FFF6E5] to-[#FFEED8] space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <CatBuddyCard
+            catId={profile.favoriteCatId}
+            size={84}
             mood={parentMode ? 'teacher' : 'happy'}
-            size={92}
+            onSwitchCat={onSwitchCat}
             message={
               parentMode
-                ? `欢迎来到【家长伴学模式】！每个岛屿都标注了 2025 新版 & 经典版北师大二上教材对照、易错点与提问话术，点“互动教具箱”或“亲子双人乐园”随时开玩！`
-                : `嗨，${profile.name}！今天想先去哪座数学魔法岛探险呀？动手拖尺子、玩华容道、拆巧克力点子，数学原来这么好玩！`
+                ? `家长伴学已开启！当前为北师大版${book.label}（${book.units.length}个单元 + ${book.olympiadHalls.length}座奥数馆），每题都配讲题要点与提问话术。`
+                : `${cat.cheerLine} 今天和${cat.name}一起闯北师大${book.label}吧！`
             }
           />
 
-          {/* 4大核心快捷功能入口 */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5 shrink-0">
+          {/* 2 个核心主按钮 */}
+          <div className="grid grid-cols-2 gap-2.5 shrink-0 md:w-72">
             <button
+              type="button"
               onClick={() => {
                 sound.pop();
-                onOpenDaily();
+                if (dailyCount === 0) {
+                  setShowCountPanel(true);
+                } else {
+                  onOpenDaily();
+                }
               }}
-              className={`toy-btn px-4 py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 ${
-                dailyDone ? 'toy-btn-mint' : 'toy-btn-coral'
+              className={`toy-btn px-3.5 py-3 rounded-2xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                dailyCount === 0 ? 'toy-btn-cream' : dailyDone ? 'toy-btn-mint' : 'toy-btn-coral'
               }`}
             >
-              <Flame className="w-5 h-5" />
-              <span>{dailyDone ? '今日已打卡 ✓' : '每日3分钟热身'}</span>
+              <Flame className="w-4 h-4 shrink-0" />
+              <span>
+                {dailyCount === 0
+                  ? '每日热身 0题'
+                  : dailyDone
+                    ? `今日已打卡 ✓`
+                    : `每日热身(${dailyCount}题)`}
+              </span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 sound.pop();
                 onOpenArena();
               }}
-              className="toy-btn toy-btn-sun px-4 py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2"
+              className="toy-btn toy-btn-sun px-3.5 py-3 rounded-2xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Gamepad2 className="w-5 h-5" />
-              <span>亲子双人乐园</span>
+              <Gamepad2 className="w-4 h-4 shrink-0" />
+              <span>亲子PK乐园</span>
             </button>
+          </div>
+        </div>
 
+        {/* 精简快捷工具条 + 调题数开关 */}
+        <div className="pt-3 border-t border-[#EED9B8] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
+              type="button"
               onClick={() => {
-                sound.pop();
+                sound.click();
                 onOpenToolbox();
               }}
-              className="toy-btn toy-btn-sky px-4 py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2"
+              className="px-3 py-1.5 rounded-xl bg-white/85 border border-[#EBD6B7] text-xs font-black text-[#236CA8] inline-flex items-center gap-1 whitespace-nowrap hover:bg-white"
             >
-              <Wrench className="w-5 h-5" />
-              <span>互动教具白板</span>
+              <Wrench className="w-3.5 h-3.5 shrink-0" />
+              <span>教具白板</span>
             </button>
-
             <button
+              type="button"
               onClick={() => {
-                sound.pop();
-                onOpenTreehouse();
+                sound.click();
+                onOpenCatCafe();
               }}
-              className="toy-btn toy-btn-violet px-4 py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2"
+              className="px-3 py-1.5 rounded-xl bg-white/85 border border-[#EBD6B7] text-xs font-black text-[#C93B1B] inline-flex items-center gap-1 whitespace-nowrap hover:bg-white"
             >
-              <Award className="w-5 h-5" />
-              <span>树屋宝库 ({totalTreasures})</span>
+              <PawPrint className="w-3.5 h-3.5 shrink-0" />
+              <span>猫咖({profile.stars}⭐)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.click();
+                onOpenParentDashboard();
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white/85 border border-[#EBD6B7] text-xs font-black text-[#533899] inline-flex items-center gap-1 whitespace-nowrap hover:bg-white"
+            >
+              <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+              <span>学情与打印</span>
             </button>
           </div>
-        </div>
 
-        {/* 家长伴学快捷提示条 */}
-        <div className="mt-4 pt-3.5 border-t border-[#EED9B8] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-bold text-[#6E563B]">
-            <span className="px-2.5 py-1 rounded-full bg-white/80">📚 100% 同步北师大二上新/旧教材</span>
-            <span className="px-2.5 py-1 rounded-full bg-white/80">🧠 含 8 大思维提优奥数馆</span>
-            <span className="px-2.5 py-1 rounded-full bg-white/80">🔊 每题支持温柔语音读题</span>
-          </div>
           <button
+            type="button"
             onClick={() => {
               sound.click();
-              onOpenParentDashboard();
+              setShowCountPanel((s) => !s);
             }}
-            className="text-xs sm:text-sm font-black text-[#533899] hover:underline flex items-center gap-1"
+            className={`px-3 py-1.5 rounded-xl border text-xs font-black inline-flex items-center gap-1 whitespace-nowrap ${
+              showCountPanel
+                ? 'bg-[#FF7A59] border-[#FF7A59] text-white'
+                : 'bg-white/85 border-[#EBD6B7] text-[#6E522B]'
+            }`}
           >
-            <BarChart3 className="w-4 h-4" />
-            <span>家长伴学报告 · 错题本 · A4纸面挑战卡打印 ➜</span>
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>调题数</span>
           </button>
         </div>
+
+        {/* 可折叠独立题量调节区（支持每日热身设为 0） */}
+        {showCountPanel && (
+          <div className="rounded-2xl bg-white/95 border-2 border-[#EFE0C9] p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3 animate-pop">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-black text-[#2D2A32]">🔥 每日热身题数</div>
+                <div className="text-[11px] font-bold text-[#8A7E72]">可设 0 题休息，自动跳过已掌握单元</div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={dailyCount <= 0}
+                  onClick={() => {
+                    sound.click();
+                    onUpdateCounts(dailyCount - 1, stageCount);
+                  }}
+                  className="w-8 h-8 rounded-xl bg-[#FFF0E8] text-[#C93B1B] font-black flex items-center justify-center disabled:opacity-35"
+                  aria-label="减少每日热身题数"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="w-8 text-center font-black text-sm text-[#C93B1B]">{dailyCount}</span>
+                <button
+                  type="button"
+                  disabled={dailyCount >= 20}
+                  onClick={() => {
+                    sound.click();
+                    onUpdateCounts(dailyCount + 1, stageCount);
+                  }}
+                  className="w-8 h-8 rounded-xl bg-[#FFF0E8] text-[#C93B1B] font-black flex items-center justify-center disabled:opacity-35"
+                  aria-label="增加每日热身题数"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-black text-[#2D2A32]">🎯 同步单关题数</div>
+                <div className="text-[11px] font-bold text-[#8A7E72]">每进入一个同步/奥数关卡出几题</div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={stageCount <= 3}
+                  onClick={() => {
+                    sound.click();
+                    onUpdateCounts(dailyCount, stageCount - 1);
+                  }}
+                  className="w-8 h-8 rounded-xl bg-[#E8FBF8] text-[#127A71] font-black flex items-center justify-center disabled:opacity-35"
+                  aria-label="减少单关题数"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="w-8 text-center font-black text-sm text-[#127A71]">{stageCount}</span>
+                <button
+                  type="button"
+                  disabled={stageCount >= 12}
+                  onClick={() => {
+                    sound.click();
+                    onUpdateCounts(dailyCount, stageCount + 1);
+                  }}
+                  className="w-8 h-8 rounded-xl bg-[#E8FBF8] text-[#127A71] font-black flex items-center justify-center disabled:opacity-35"
+                  aria-label="增加单关题数"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* 区块一：北师大二年级上册 9 大同步奇境岛 */}
-      <section className="space-y-4">
+      {/* 年级教材一键横滑速切条（2上 ~ 6下） */}
+      <section className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+        {MATH_BOOKS.map((b) => {
+          const isCur = b.id === book.id;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => {
+                sound.pop();
+                onChangeBook(b.id);
+              }}
+              className={`toy-btn px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap shrink-0 ${
+                isCur ? 'toy-btn-coral' : 'toy-btn-cream'
+              }`}
+            >
+              {b.shortLabel}
+            </button>
+          );
+        })}
+      </section>
+
+      {/* 区块一：当前册同步单元地图 */}
+      <section className="space-y-3.5">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-2xl font-black text-[#2D2A32] flex items-center gap-2">
+            <h2 className="text-xl sm:text-2xl font-black text-[#2D2A32] flex items-center gap-2">
               <span>🗺️</span>
-              <span>北师大二年级上册 · 9 大数学奇境岛</span>
+              <span>北师大{book.label} · {book.units.length} 大同步单元</span>
             </h2>
-            <p className="text-sm font-bold text-[#7A7168] mt-0.5">
-              每座岛都配【动手玩中学实验室】+【核心题型趣味闯关】+【高阶思考挑战】，按学校进度随便选！
+            <p className="text-xs sm:text-sm font-bold text-[#7A7168] mt-0.5">
+              {book.tagline}
+              {skippedInBook > 0 ? ` · 已标记 ${skippedInBook} 个单元“不用练”` : ''}
             </p>
           </div>
+          <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-[#FFF3D1] text-[#8A5000] whitespace-nowrap">
+            {book.edition}
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {standardUnits.map((unit) => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {book.units.map((unit) => {
             const earned = getUnitStars(unit.id);
-            const maxStars = 7; // 1 learn + 3 practice + 3 challenge
+            const maxStars = 7;
+            const isSkipped = skippedSet.has(unit.id);
+
             return (
-              <button
+              <div
                 key={unit.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => {
                   sound.pop();
                   onSelectUnit(unit.id);
                 }}
-                className={`toy-card text-left p-5 bg-gradient-to-br ${unit.bgClass} hover:-translate-y-1 transition-all group relative overflow-hidden`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    sound.pop();
+                    onSelectUnit(unit.id);
+                  }
+                }}
+                className={`toy-card text-left p-4 sm:p-5 bg-gradient-to-br ${unit.bgClass} hover:-translate-y-0.5 transition-all group relative cursor-pointer ${
+                  isSkipped ? 'opacity-65' : ''
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <span className="w-14 h-14 rounded-2xl bg-white/90 border-2 border-white shadow-sm flex items-center justify-center text-3xl group-hover:scale-110 transition-transform">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-12 h-12 rounded-2xl bg-white/90 border-2 border-white shadow-sm flex items-center justify-center text-2xl shrink-0">
                       {unit.emoji}
                     </span>
-                    <div>
-                      <span className="inline-block text-[11px] font-black px-2 py-0.5 rounded-full bg-white/80 text-[#5C4E42] mb-0.5">
-                        第 {unit.order} 岛
+                    <div className="min-w-0">
+                      <span className="inline-block text-[11px] font-black px-2 py-0.5 rounded-full bg-white/80 text-[#5C4E42] mb-0.5 whitespace-nowrap">
+                        第 {unit.order} 单元
                       </span>
-                      <h3 className="text-xl font-black text-[#2D2A32] leading-tight">{unit.title}</h3>
-                      <p className="text-xs font-extrabold text-[#5B5263]">{unit.subtitle}</p>
+                      <h3 className="text-lg font-black text-[#2D2A32] leading-tight truncate">{unit.title}</h3>
+                      <p className="text-xs font-extrabold text-[#5B5263] truncate">{unit.subtitle}</p>
                     </div>
                   </div>
+
+                  {/* 标记已掌握不用练 */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sound.click();
+                      onToggleSkipUnit(unit.id);
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-black inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 border transition-colors ${
+                      isSkipped
+                        ? 'bg-[#127A55] border-[#127A55] text-white'
+                        : 'bg-white/85 border-[#E2D5C3] text-[#6E6358] hover:bg-white'
+                    }`}
+                    title={isSkipped ? '取消跳过，重新排入每日热身' : '已掌握，不排入每日热身'}
+                  >
+                    <Check className="w-3 h-3 shrink-0" />
+                    <span>{isSkipped ? '已跳过' : '不用练'}</span>
+                  </button>
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {unit.skills.slice(0, 3).map((sk) => (
-                    <span key={sk} className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white/75 text-[#4A424F]">
+                    <span
+                      key={sk}
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white/75 text-[#4A424F]"
+                    >
                       {sk}
                     </span>
                   ))}
@@ -188,68 +376,76 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                   </div>
                 )}
 
-                <div className="mt-4 pt-3 border-t border-black/8 flex items-center justify-between">
-                  <div className="flex items-center gap-1 text-xs font-black text-[#8A5A00]">
-                    <Star className="w-4 h-4 fill-[#FFB703] text-[#FFB703]" />
+                <div className="mt-3.5 pt-2.5 border-t border-black/8 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 text-xs font-black text-[#8A5A00] whitespace-nowrap">
+                    <Star className="w-4 h-4 fill-[#FFB703] text-[#FFB703] shrink-0" />
                     <span>
-                      {earned} / {maxStars} 智慧星
+                      {earned} / {maxStars} 星
                     </span>
                   </div>
-                  <span className="text-xs font-black px-3 py-1 rounded-full bg-white text-[#2D2A32] shadow-sm group-hover:bg-[#FF7A59] group-hover:text-white transition-colors">
-                    进入探索 ➜
+                  <span className="text-xs font-black px-3 py-1 rounded-full bg-white text-[#2D2A32] shadow-sm group-hover:bg-[#FF7A59] group-hover:text-white transition-colors whitespace-nowrap">
+                    {isSkipped ? '随时复习 ➜' : '进入闯关 ➜'}
                   </span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       </section>
 
-      {/* 区块二：奥数星辰塔 · 8 大思维提优馆 */}
-      <section className="toy-card p-5 sm:p-6 bg-gradient-to-br from-[#F6F0FF] via-[#EFE5FF] to-[#E6F4FF] border-[#D5C3FA] space-y-5">
+      {/* 区块二：本册配套四维提优奥数馆 */}
+      <section className="toy-card p-4 sm:p-6 bg-gradient-to-br from-[#F6F0FF] via-[#EFE5FF] to-[#E6F4FF] border-[#D5C3FA] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7D62C9] text-white text-xs font-black mb-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>思维提优 · 奥数启蒙专区</span>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7D62C9] text-white text-xs font-black mb-1.5 whitespace-nowrap">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>{book.label} · 四维提优奥数馆</span>
             </div>
-            <h2 className="text-2xl font-black text-[#38236E]">🌟 奥数星辰塔 · 8 座思维魔法馆</h2>
-            <p className="text-sm font-bold text-[#5E4D82] mt-0.5">
-              紧扣二年级上册知识点拔高！用天平称重、咔嚓锯木头、公平搬积木、数阵图让孩子爱上深度思考！
+            <h2 className="text-xl sm:text-2xl font-black text-[#38236E]">
+              🌟 奥数星辰塔 · {book.olympiadHalls.length} 座思维魔法馆
+            </h2>
+            <p className="text-xs sm:text-sm font-bold text-[#5E4D82] mt-0.5">
+              紧扣{book.label}课本拔高，配 3 层思考锦囊，让孩子爱上动脑筋！
             </p>
           </div>
           <button
+            type="button"
             onClick={() => {
               sound.pop();
               onSelectUnit('olympiad');
             }}
-            className="toy-btn toy-btn-violet px-4 py-2.5 rounded-xl font-black text-sm"
+            className="toy-btn toy-btn-violet px-4 py-2 rounded-xl font-black text-xs sm:text-sm whitespace-nowrap shrink-0"
           >
-            查看全部奥数馆指南 ➜
+            奥数馆总览 ➜
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {OLYMPIAD_HALLS.map((hall) => {
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 ${
+            book.olympiadHalls.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+          } gap-3`}
+        >
+          {book.olympiadHalls.map((hall) => {
             const stars = getOlympiadStars(hall.id);
             return (
               <button
                 key={hall.id}
+                type="button"
                 onClick={() => {
                   sound.pop();
                   onSelectOlympiadHall(hall.id);
                 }}
-                className="bg-white/92 hover:bg-white border-2 border-[#E2D6FA] hover:border-[#7D62C9] rounded-2xl p-4 text-left shadow-sm hover:-translate-y-1 transition-all group"
+                className="bg-white/92 hover:bg-white border-2 border-[#E2D6FA] hover:border-[#7D62C9] rounded-2xl p-4 text-left shadow-sm hover:-translate-y-0.5 transition-all group"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-3xl group-hover:scale-110 transition-transform">{hall.emoji}</span>
-                  <span className="inline-flex items-center gap-0.5 text-xs font-black text-[#B86E00] bg-[#FFF4D6] px-2 py-0.5 rounded-full">
+                  <span className="text-3xl">{hall.emoji}</span>
+                  <span className="inline-flex items-center gap-0.5 text-xs font-black text-[#B86E00] bg-[#FFF4D6] px-2 py-0.5 rounded-full whitespace-nowrap">
                     ⭐ {stars}/6
                   </span>
                 </div>
                 <div className="font-black text-base text-[#2D2A32]">{hall.title}</div>
                 <div className="text-xs font-bold text-[#7D62C9] mt-0.5">{hall.subtitle}</div>
-                <div className="text-[11px] font-medium text-[#6B6475] mt-2 line-clamp-2">{hall.coreIdea}</div>
+                <div className="text-[11px] font-medium text-[#6B6475] mt-1.5 line-clamp-2">{hall.coreIdea}</div>
               </button>
             );
           })}

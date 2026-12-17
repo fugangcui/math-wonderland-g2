@@ -1,8 +1,8 @@
 import React from 'react';
-import { Award, BarChart3, Gamepad2, Map, Wrench } from 'lucide-react';
+import { BarChart3, Gamepad2, Map, PawPrint, Wrench } from 'lucide-react';
 import { sound } from '../utils/sound';
 
-export type MobileTabKey = 'home' | 'arena' | 'toolbox' | 'treehouse' | 'dashboard';
+export type MobileTabKey = 'home' | 'arena' | 'toolbox' | 'catcafe' | 'dashboard';
 
 interface MobileBottomNavProps {
   active: MobileTabKey;
@@ -10,11 +10,11 @@ interface MobileBottomNavProps {
 }
 
 const TABS: { key: MobileTabKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: 'home', label: '奇境岛', icon: Map },
+  { key: 'home', label: '首页', icon: Map },
   { key: 'arena', label: '亲子PK', icon: Gamepad2 },
   { key: 'toolbox', label: '教具箱', icon: Wrench },
-  { key: 'treehouse', label: '树屋', icon: Award },
-  { key: 'dashboard', label: '家长', icon: BarChart3 }
+  { key: 'catcafe', label: '猫咖', icon: PawPrint },
+  { key: 'dashboard', label: '学情', icon: BarChart3 }
 ];
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ active, onNavigate }) => {
@@ -26,15 +26,16 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ active, onNavi
           return (
             <button
               key={key}
+              type="button"
               onClick={() => {
                 sound.click();
                 onNavigate(key);
               }}
-              className={`flex flex-col items-center justify-center py-1 rounded-2xl transition-all ${
+              className={`flex flex-col items-center justify-center py-1 rounded-2xl transition-all whitespace-nowrap ${
                 isActive ? 'bg-[#FFF0D8] text-[#D94C2C] font-black' : 'text-[#7A7168] font-bold'
               }`}
             >
-              <Icon className={`w-5 h-5 mb-0.5 ${isActive ? 'text-[#FF7A59]' : 'text-[#8A7E72]'}`} />
+              <Icon className={`w-5 h-5 mb-0.5 shrink-0 ${isActive ? 'text-[#FF7A59]' : 'text-[#8A7E72]'}`} />
               <span className="text-[11px] leading-tight">{label}</span>
             </button>
           );

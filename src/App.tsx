@@ -1,24 +1,41 @@
-import React, { useEffect, useState } from 'react';
-import { getOlympiadHallById, getUnitById } from './data/curriculum';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getNextCatBuddy } from './data/cats';
 import { generateDailyQuestions, generateStageQuestions } from './data/generators';
-import type { MathQuestion, OlympiadTopicId, StageKind, UnitId } from './types';
+import { getAnyOlympiadHallById, getAnyUnitById, getMathBookById } from './data/mathBooks';
+import type { MathBookId, MathQuestion, OlympiadTopicId, StageKind, UnitId } from './types';
+import {
+  isPristineDefaultState,
+  loadSyncConfig,
+  mergePersistedStates,
+  normalizeSyncCodeInput,
+  pullCloudState,
+  pushWithSmartMerge,
+  saveSyncConfig,
+  type CloudSyncConfig,
+  type CloudSyncStatus
+} from './utils/cloudSync';
 import { sound } from './utils/sound';
 import {
+  clampDailyCount,
+  clampStageCount,
   createDefaultProfile,
   getTodayStr,
   loadAppState,
   recordMistake,
   saveAppState,
+  toggleUnitSkipped,
   type PersistedState
 } from './utils/storage';
+import { CatCafeGallery } from './components/CatCafeGallery';
+import { CloudSyncModal } from './components/CloudSyncModal';
 import { InstallGuideModal } from './components/InstallGuideModal';
 import { MobileBottomNav, type MobileTabKey } from './components/MobileBottomNav';
 import { ParentChildArena } from './components/ParentChildArena';
 import { ParentDashboard } from './components/ParentDashboard';
+import { ProfileBookModal } from './components/ProfileBookModal';
 import { QuizRunner } from './components/QuizRunner';
 import { ToolboxHub } from './components/ToolboxHub';
 import { TopNav } from './components/TopNav';
-import { TreehouseGallery } from './components/TreehouseGallery';
 import { UnitView } from './components/UnitView';
 import { WorldMap } from './components/WorldMap';
 
@@ -37,7 +54,7 @@ type RouteView =
     }
   | { name: 'arena' }
   | { name: 'toolbox' }
-  | { name: 'treehouse' }
+  | { name: 'catcafe' }
   | { name: 'dashboard' };
 
 export const App: React.FC = () => {
@@ -45,15 +62,137 @@ export const App: React.FC = () => {
   const [view, setView] = useState<RouteView>({ name: 'home' });
   const [eyeCareAlert, setEyeCareAlert] = useState(false);
   const [showInstallModal, setShowInstallModal] = useState(false);
+  const [showCloudSync, setShowCloudSync] = useState(false);
+  const [switcherTab, setSwitcherTab] = useState<null | 'textbook' | 'profiles'>(null);
+
+  // Cloudflare D1 local-first cloud sync state
+  const [syncConfig, setSyncConfig] = useState<CloudSyncConfig | null>(() => loadSyncConfig());
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(() =>
+    loadSyncConfig() ? 'synced' : 'disconnected'
+  );
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const stateRef = useRef<PersistedState>(appState);
+  const syncConfigRef = useRef<CloudSyncConfig | null>(syncConfig);
+  const skipNextPushRef = useRef<boolean>(true);
+  const pushTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    stateRef.current = appState;
+  }, [appState]);
+
+  useEffect(() => {
+    syncConfigRef.current = syncConfig;
+    saveSyncConfig(syncConfig);
+  }, [syncConfig]);
 
   const activeProfile =
     appState.profiles.find((p) => p.id === appState.activeProfileId) ?? appState.profiles[0];
+  const activeBook = getMathBookById(activeProfile.activeBookId);
 
-  // Sync sound engine & localStorage
+  const runCloudPullAndMerge = useCallback(async (cfg: CloudSyncConfig) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const pulled = await pullCloudState(cfg.syncCode);
+      if (pulled.exists && pulled.state) {
+        const merged = mergePersistedStates(stateRef.current, pulled.state, 'remote');
+        const nextCfg: CloudSyncConfig = {
+          syncCode: cfg.syncCode,
+          cloudVersion: pulled.version,
+          lastSyncedAt: pulled.updatedAt ?? new Date().toISOString()
+        };
+        skipNextPushRef.current = true;
+        setAppState(merged);
+        setSyncConfig(nextCfg);
+        setSyncStatus('synced');
+      } else {
+        const res = await pushWithSmartMerge(cfg.syncCode, stateRef.current, 0);
+        setSyncConfig({
+          syncCode: cfg.syncCode,
+          cloudVersion: res.version,
+          lastSyncedAt: res.updatedAt
+        });
+        setSyncStatus('synced');
+      }
+    } catch (e) {
+      setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error');
+      setSyncError(e instanceof Error ? e.message : '云端拉取失败');
+    }
+  }, []);
+
+  const runCloudPush = useCallback(async (cfg: CloudSyncConfig, currentState: PersistedState) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const res = await pushWithSmartMerge(cfg.syncCode, currentState, cfg.cloudVersion);
+      if (res.merged) {
+        skipNextPushRef.current = true;
+        setAppState(res.state);
+      }
+      setSyncConfig({
+        syncCode: cfg.syncCode,
+        cloudVersion: res.version,
+        lastSyncedAt: res.updatedAt
+      });
+      setSyncStatus('synced');
+    } catch (e) {
+      setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error');
+      setSyncError(e instanceof Error ? e.message : '云端保存失败');
+    }
+  }, []);
+
+  // Auto-pull on mount, tab focus, or online recovery
+  useEffect(() => {
+    if (syncConfigRef.current) {
+      void runCloudPullAndMerge(syncConfigRef.current);
+    }
+    const onOnline = () => {
+      if (syncConfigRef.current) void runCloudPullAndMerge(syncConfigRef.current);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && syncConfigRef.current) {
+        void runCloudPullAndMerge(syncConfigRef.current);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [runCloudPullAndMerge]);
+
+  // Persist localStorage & debounced cloud push
   useEffect(() => {
     sound.enabled = appState.settings.soundEnabled;
     saveAppState(appState);
-  }, [appState]);
+
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return;
+    }
+    const cfg = syncConfigRef.current;
+    if (!cfg) return;
+
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    pushTimerRef.current = window.setTimeout(() => {
+      if (syncConfigRef.current) {
+        void runCloudPush(syncConfigRef.current, stateRef.current);
+      }
+    }, 1200);
+
+    return () => {
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    };
+  }, [appState, runCloudPush]);
 
   // Gentle eye-care reminder timer
   useEffect(() => {
@@ -72,11 +211,101 @@ export const App: React.FC = () => {
     }));
   };
 
+  const handleCreateCloudSync = async (code: string) => {
+    const cleaned = normalizeSyncCodeInput(code);
+    setSyncStatus('syncing');
+    setSyncError(null);
+    const res = await pushWithSmartMerge(cleaned, stateRef.current, 0);
+    if (res.merged) {
+      skipNextPushRef.current = true;
+      setAppState(res.state);
+    }
+    setSyncConfig({
+      syncCode: cleaned,
+      cloudVersion: res.version,
+      lastSyncedAt: res.updatedAt
+    });
+    setSyncStatus('synced');
+  };
+
+  const handleJoinCloudSync = async (code: string): Promise<{ createdNew: boolean }> => {
+    const cleaned = normalizeSyncCodeInput(code);
+    setSyncStatus('syncing');
+    setSyncError(null);
+    const pulled = await pullCloudState(cleaned);
+    if (pulled.exists && pulled.state) {
+      const localWasPristine = isPristineDefaultState(stateRef.current);
+      const merged = mergePersistedStates(stateRef.current, pulled.state, 'remote');
+      if (localWasPristine) {
+        skipNextPushRef.current = true;
+        setAppState(merged);
+        setSyncConfig({
+          syncCode: cleaned,
+          cloudVersion: pulled.version,
+          lastSyncedAt: pulled.updatedAt ?? new Date().toISOString()
+        });
+        setSyncStatus('synced');
+        return { createdNew: false };
+      }
+      const pushed = await pushWithSmartMerge(cleaned, merged, pulled.version);
+      skipNextPushRef.current = true;
+      setAppState(pushed.state);
+      setSyncConfig({
+        syncCode: cleaned,
+        cloudVersion: pushed.version,
+        lastSyncedAt: pushed.updatedAt
+      });
+      setSyncStatus('synced');
+      return { createdNew: false };
+    }
+
+    const res = await pushWithSmartMerge(cleaned, stateRef.current, 0);
+    setSyncConfig({
+      syncCode: cleaned,
+      cloudVersion: res.version,
+      lastSyncedAt: res.updatedAt
+    });
+    setSyncStatus('synced');
+    return { createdNew: true };
+  };
+
+  const handleManualSyncNow = async () => {
+    const cfg = syncConfigRef.current;
+    if (!cfg) return;
+    await runCloudPullAndMerge(cfg);
+    if (syncConfigRef.current) {
+      await runCloudPush(syncConfigRef.current, stateRef.current);
+    }
+  };
+
+  const handleDisconnectCloudSync = () => {
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    setSyncConfig(null);
+    setSyncStatus('disconnected');
+    setSyncError(null);
+  };
+
+  const handleChangeBook = (bookId: MathBookId) => {
+    updateActiveProfile((p) => ({ ...p, activeBookId: bookId }));
+    if (view.name === 'unit') {
+      setView({ name: 'home' });
+    }
+  };
+
+  const handleUpdateCounts = (dailyCount: number, stageCount: number) => {
+    updateActiveProfile((p) => ({
+      ...p,
+      dailyQuestionCount: clampDailyCount(dailyCount),
+      stageQuestionCount: clampStageCount(stageCount)
+    }));
+  };
+
   const startStageQuiz = (unitId: UnitId, stage: StageKind, olympiadTopic?: OlympiadTopicId) => {
-    const qs = generateStageQuestions(unitId, stage, olympiadTopic);
-    const unitMeta = getUnitById(unitId);
-    const hallMeta = olympiadTopic ? getOlympiadHallById(olympiadTopic) : null;
-    const stageName = stage === 'practice' ? '趣味闯关' : '思维提优挑战';
+    const count = activeProfile.stageQuestionCount ?? 5;
+    const qs = generateStageQuestions(unitId, stage, olympiadTopic, count);
+    const unitMeta = getAnyUnitById(unitId);
+    const hallMeta = olympiadTopic ? getAnyOlympiadHallById(olympiadTopic) : null;
+    const stageName = stage === 'practice' ? '趣味闯关' : '思维提优';
     const title = hallMeta ? `${hallMeta.title} · ${stageName}` : `${unitMeta.title} · ${stageName}`;
     setView({
       name: 'quiz',
@@ -91,10 +320,13 @@ export const App: React.FC = () => {
   };
 
   const startDailyChallenge = () => {
-    const qs = generateDailyQuestions();
+    const count = activeProfile.dailyQuestionCount ?? 5;
+    if (count <= 0) return;
+    const qs = generateDailyQuestions(activeBook.id, count, activeProfile.skippedUnits ?? []);
+    if (qs.length === 0) return;
     setView({
       name: 'quiz',
-      title: '每日 3 分钟思维热身挑战',
+      title: `${activeBook.label} · 每日热身`,
       unitId: 'olympiad',
       stage: 'practice',
       questions: qs,
@@ -125,6 +357,7 @@ export const App: React.FC = () => {
       };
       if (!isCorrectFirstTry && wrongAnswer) {
         next = recordMistake(next, {
+          bookId: activeBook.id,
           unitId: q.unitId,
           olympiadTopic: q.olympiadTopic,
           tag: q.tag,
@@ -142,7 +375,7 @@ export const App: React.FC = () => {
   const handleQuizFinish = (earnedStars: number, newTreasureId?: string) => {
     if (view.name !== 'quiz') return;
     const stageKey = view.isDaily
-      ? `daily:${getTodayStr()}`
+      ? `daily:${activeBook.id}:${getTodayStr()}`
       : view.olympiadTopic
         ? `olympiad:${view.olympiadTopic}:${view.stage}`
         : `${view.unitId}:${view.stage}`;
@@ -178,14 +411,18 @@ export const App: React.FC = () => {
     <div className="min-h-screen flex flex-col">
       <TopNav
         profile={activeProfile}
+        profileCount={appState.profiles.length}
         settings={appState.settings}
         showBackHome={view.name !== 'home'}
         eyeCareAlert={eyeCareAlert}
+        syncStatus={syncStatus}
         onDismissEyeCare={() => setEyeCareAlert(false)}
         onGoHome={() => {
           setView({ name: 'home' });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onOpenSwitcher={(tab) => setSwitcherTab(tab)}
+        onOpenCloudSync={() => setShowCloudSync(true)}
         onToggleSound={() =>
           setAppState((prev) => ({
             ...prev,
@@ -204,10 +441,7 @@ export const App: React.FC = () => {
             settings: { ...prev.settings, parentMode: !prev.settings.parentMode }
           }))
         }
-        onOpenParentDashboard={() => {
-          setView({ name: 'dashboard' });
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onUpdateCounts={handleUpdateCounts}
         onOpenInstallGuide={() => setShowInstallModal(true)}
       />
 
@@ -216,6 +450,13 @@ export const App: React.FC = () => {
           <WorldMap
             profile={activeProfile}
             parentMode={appState.settings.parentMode}
+            onChangeBook={handleChangeBook}
+            onSwitchCat={() => {
+              const nextCat = getNextCatBuddy(activeProfile.favoriteCatId);
+              updateActiveProfile((p) => ({ ...p, favoriteCatId: nextCat.id }));
+            }}
+            onToggleSkipUnit={(unitId) => updateActiveProfile((p) => toggleUnitSkipped(p, unitId))}
+            onUpdateCounts={handleUpdateCounts}
             onSelectUnit={(unitId) => {
               setView({ name: 'unit', unitId });
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -233,8 +474,8 @@ export const App: React.FC = () => {
               setView({ name: 'toolbox' });
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onOpenTreehouse={() => {
-              setView({ name: 'treehouse' });
+            onOpenCatCafe={() => {
+              setView({ name: 'catcafe' });
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onOpenParentDashboard={() => {
@@ -286,6 +527,7 @@ export const App: React.FC = () => {
             olympiadTopic={view.olympiadTopic}
             stage={view.stage}
             questions={view.questions}
+            favoriteCatId={activeProfile.favoriteCatId}
             autoSpeak={appState.settings.autoSpeak}
             parentMode={appState.settings.parentMode}
             unlockedTreasures={activeProfile.unlockedTreasures}
@@ -308,6 +550,7 @@ export const App: React.FC = () => {
         {view.name === 'arena' && (
           <ParentChildArena
             childName={activeProfile.name}
+            grade={activeBook.grade}
             onBack={() => setView({ name: 'home' })}
             onAwardStar={(s) => updateActiveProfile((p) => ({ ...p, stars: p.stars + s }))}
           />
@@ -315,8 +558,12 @@ export const App: React.FC = () => {
 
         {view.name === 'toolbox' && <ToolboxHub onBack={() => setView({ name: 'home' })} />}
 
-        {view.name === 'treehouse' && (
-          <TreehouseGallery profile={activeProfile} onBack={() => setView({ name: 'home' })} />
+        {view.name === 'catcafe' && (
+          <CatCafeGallery
+            profile={activeProfile}
+            onSelectCat={(catId) => updateActiveProfile((p) => ({ ...p, favoriteCatId: catId }))}
+            onBack={() => setView({ name: 'home' })}
+          />
         )}
 
         {view.name === 'dashboard' && (
@@ -325,9 +572,10 @@ export const App: React.FC = () => {
             activeProfile={activeProfile}
             settings={appState.settings}
             onBack={() => setView({ name: 'home' })}
+            onOpenCloudSync={() => setShowCloudSync(true)}
             onSwitchProfile={(id) => setAppState((prev) => ({ ...prev, activeProfileId: id }))}
-            onAddProfile={(name, avatar) => {
-              const created = createDefaultProfile(name, avatar);
+            onAddProfile={(name, avatar, bookId) => {
+              const created = createDefaultProfile(name, avatar, bookId);
               setAppState((prev) => ({
                 ...prev,
                 profiles: [...prev.profiles, created],
@@ -352,16 +600,15 @@ export const App: React.FC = () => {
       </main>
 
       <footer className="no-print hidden md:block text-center py-4 text-xs font-bold text-[#9C9184] border-t border-[#F1E5D4] bg-[#FFFBF2]/70">
-        🦊 数游奇境 · 北师大版小学数学二年级上册互动绘本与思维提优 · 寓教于乐，让每个孩子爱上思考
+        🐱 喵喵数学乐园 · 北师大版小学数学 2~6 年级同步互动与思维提优 · 小猫伴学，爱上思考
       </footer>
 
-      {/* 手机端专属底部导航栏（答题闯关时自动隐藏防误触） */}
       {view.name !== 'quiz' && (
         <MobileBottomNav
           active={
             view.name === 'arena' ||
             view.name === 'toolbox' ||
-            view.name === 'treehouse' ||
+            view.name === 'catcafe' ||
             view.name === 'dashboard'
               ? view.name
               : 'home'
@@ -370,14 +617,59 @@ export const App: React.FC = () => {
             if (tab === 'home') setView({ name: 'home' });
             else if (tab === 'arena') setView({ name: 'arena' });
             else if (tab === 'toolbox') setView({ name: 'toolbox' });
-            else if (tab === 'treehouse') setView({ name: 'treehouse' });
+            else if (tab === 'catcafe') setView({ name: 'catcafe' });
             else setView({ name: 'dashboard' });
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
       )}
 
-      {/* iPhone / iPad 添加到桌面安装指南弹窗 */}
+      {switcherTab && (
+        <ProfileBookModal
+          initialTab={switcherTab}
+          profiles={appState.profiles}
+          activeProfile={activeProfile}
+          onChangeBook={handleChangeBook}
+          onSwitchProfile={(id) => setAppState((prev) => ({ ...prev, activeProfileId: id }))}
+          onAddProfile={(name, avatar, bookId) => {
+            const created = createDefaultProfile(name, avatar, bookId);
+            setAppState((prev) => ({
+              ...prev,
+              profiles: [...prev.profiles, created],
+              activeProfileId: created.id
+            }));
+          }}
+          onEditProfile={(id, name, avatar) =>
+            setAppState((prev) => ({
+              ...prev,
+              profiles: prev.profiles.map((p) => (p.id === id ? { ...p, name, avatar } : p))
+            }))
+          }
+          onDeleteProfile={(id) =>
+            setAppState((prev) => {
+              if (prev.profiles.length <= 1) return prev;
+              const nextProfiles = prev.profiles.filter((p) => p.id !== id);
+              const nextActive = prev.activeProfileId === id ? nextProfiles[0].id : prev.activeProfileId;
+              return { ...prev, profiles: nextProfiles, activeProfileId: nextActive };
+            })
+          }
+          onClose={() => setSwitcherTab(null)}
+        />
+      )}
+
+      {showCloudSync && (
+        <CloudSyncModal
+          config={syncConfig}
+          status={syncStatus}
+          errorMessage={syncError}
+          onCreateAndBind={handleCreateCloudSync}
+          onJoinExisting={handleJoinCloudSync}
+          onSyncNow={handleManualSyncNow}
+          onDisconnect={handleDisconnectCloudSync}
+          onClose={() => setShowCloudSync(false)}
+        />
+      )}
+
       {showInstallModal && <InstallGuideModal onClose={() => setShowInstallModal(false)} />}
     </div>
   );

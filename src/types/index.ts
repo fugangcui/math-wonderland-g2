@@ -1,24 +1,8 @@
-export type UnitId =
-  | 'unit1-addsub'
-  | 'unit2-measure'
-  | 'unit3-mult-intro'
-  | 'unit4-times-2to5'
-  | 'unit5-direction'
-  | 'unit6-division'
-  | 'unit7-geometry'
-  | 'unit8-times-6to9'
-  | 'unit9-shopping'
-  | 'olympiad';
+export type MathBookId = '2A' | '2B' | '3A' | '3B' | '4A' | '4B' | '5A' | '5B' | '6A' | '6B';
 
-export type OlympiadTopicId =
-  | 'balance'
-  | 'interval'
-  | 'equalize'
-  | 'vertical-puzzle'
-  | 'overlap-fold'
-  | 'smart-calc'
-  | 'queue-revert'
-  | 'number-grid';
+export type UnitId = string;
+
+export type OlympiadTopicId = string;
 
 export type LabType =
   | 'base-ten'
@@ -35,7 +19,12 @@ export type LabType =
   | 'equalize-blocks'
   | 'vertical-puzzle'
   | 'number-grid'
-  | 'mult-table';
+  | 'mult-table'
+  | 'clock-time'
+  | 'fraction-pie'
+  | 'perimeter-area'
+  | 'equation-balance'
+  | 'concept-lab';
 
 export type StageKind = 'learn' | 'practice' | 'challenge';
 
@@ -49,6 +38,7 @@ export interface ParentTip {
 
 export interface UnitMeta {
   id: UnitId;
+  bookId?: MathBookId;
   order: number;
   title: string;
   subtitle: string;
@@ -69,6 +59,7 @@ export interface UnitMeta {
 
 export interface OlympiadHallMeta {
   id: OlympiadTopicId;
+  bookId?: MathBookId;
   title: string;
   subtitle: string;
   emoji: string;
@@ -80,9 +71,28 @@ export interface OlympiadHallMeta {
   parentGuide: ParentTip;
 }
 
+export interface MathBookInfo {
+  id: MathBookId;
+  grade: 2 | 3 | 4 | 5 | 6;
+  semester: '上册' | '下册';
+  label: string;
+  shortLabel: string;
+  edition: string;
+  tagline: string;
+  units: UnitMeta[];
+  olympiadHalls: OlympiadHallMeta[];
+}
+
 export type QuestionInteraction =
   | { kind: 'choice'; options: string[] }
-  | { kind: 'number-input'; unit?: string; placeholder?: string }
+  | {
+      kind: 'number-input';
+      unit?: string;
+      placeholder?: string;
+      allowDecimal?: boolean;
+      allowNegative?: boolean;
+      allowFraction?: boolean;
+    }
   | { kind: 'ruler-measure'; objectName: string; objectEmoji: string; startCm: number; lengthCm: number; brokenRuler?: boolean }
   | { kind: 'cash-pay'; itemName: string; itemEmoji: string; targetJiao: number; mode: 'pay' | 'change'; paidJiao?: number }
   | { kind: 'array-build'; targetRows: number; targetCols: number; allowTranspose?: boolean; itemEmoji: string }
@@ -123,13 +133,14 @@ export interface MathQuestion {
   answer: string;
   acceptableAnswers?: string[];
   visual?: VisualDiagram;
-  hints: [string, string, string]; // 3-tier Socratic hints: direction -> visual/strategy -> step-by-step
+  hints: [string, string, string]; // 3-tier Socratic hints
   explanation: string;
   parentNote: string;
 }
 
 export interface MistakeRecord {
   id: string;
+  bookId?: MathBookId;
   unitId: UnitId;
   olympiadTopic?: OlympiadTopicId;
   tag: string;
@@ -153,6 +164,12 @@ export interface ChildProfile {
   id: string;
   name: string;
   avatar: string;
+  favoriteCatId?: string;
+  activeBookId?: MathBookId;
+  dailyQuestionCount?: number; // 0..20 independent daily warm-up count
+  stageQuestionCount?: number; // 3..12 per-stage question count
+  skippedUnits?: string[]; // Units marked "已掌握·不用练"
+  skippedUnitsUpdatedAt?: string;
   createdAt: number;
   stars: number;
   streakDays: number;
@@ -167,6 +184,7 @@ export interface ChildProfile {
 export interface AppSettings {
   soundEnabled: boolean;
   autoSpeak: boolean;
+  autoSpeakMigratedV2?: boolean;
   parentMode: boolean;
   eyeCareMinutes: number; // 0 = off, default 20
 }
