@@ -343,6 +343,14 @@ export const TopNav: React.FC<TopNavProps> = ({
                   <Smartphone className="w-4 h-4 shrink-0" />
                   <span>安装到手机 / iPad 桌面</span>
                 </button>
+
+                <a
+                  href="https://meow.thebesttools.net"
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#FFF5E8] flex items-center justify-between text-xs font-black text-[#B84A07] whitespace-nowrap"
+                >
+                  <span>🇬🇧 切换到喵喵英语乐园</span>
+                  <span className="text-[11px] opacity-75">→</span>
+                </a>
               </div>
             )}
           </div>

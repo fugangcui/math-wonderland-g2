@@ -136,6 +136,7 @@ export interface MathQuestion {
   hints: [string, string, string]; // 3-tier Socratic hints
   explanation: string;
   parentNote: string;
+  sourceMistakeId?: string;
 }
 
 export interface MistakeRecord {
@@ -149,6 +150,7 @@ export interface MistakeRecord {
   correctAnswer: string;
   explanation: string;
   parentNote: string;
+  questionSnapshot?: MathQuestion;
   timestamp: number;
   resolved: boolean;
 }

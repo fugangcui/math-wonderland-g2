@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { getNextCatBuddy, pickBuddyForCategory } from './data/cats';
-import { generateDailyQuestions, generateStageQuestions } from './data/generators';
 import { getAnyOlympiadHallById, getAnyUnitById, getMathBookById } from './data/mathBooks';
 import type { MathBookId, MathQuestion, OlympiadTopicId, StageKind, UnitId } from './types';
 import {
@@ -26,18 +25,32 @@ import {
   toggleUnitSkipped,
   type PersistedState
 } from './utils/storage';
-import { CatCafeGallery } from './components/CatCafeGallery';
-import { CloudSyncModal } from './components/CloudSyncModal';
-import { InstallGuideModal } from './components/InstallGuideModal';
 import { MobileBottomNav, type MobileTabKey } from './components/MobileBottomNav';
-import { ParentChildArena } from './components/ParentChildArena';
-import { ParentDashboard } from './components/ParentDashboard';
-import { ProfileBookModal } from './components/ProfileBookModal';
-import { QuizRunner } from './components/QuizRunner';
-import { ToolboxHub } from './components/ToolboxHub';
 import { TopNav } from './components/TopNav';
-import { UnitView } from './components/UnitView';
 import { WorldMap } from './components/WorldMap';
+
+// Lazy-loaded routes & modals so the initial home bundle stays super lean on 4G/WeChat
+const UnitView = lazy(() => import('./components/UnitView').then((m) => ({ default: m.UnitView })));
+const QuizRunner = lazy(() => import('./components/QuizRunner').then((m) => ({ default: m.QuizRunner })));
+const ParentChildArena = lazy(() =>
+  import('./components/ParentChildArena').then((m) => ({ default: m.ParentChildArena }))
+);
+const ToolboxHub = lazy(() => import('./components/ToolboxHub').then((m) => ({ default: m.ToolboxHub })));
+const CatCafeGallery = lazy(() =>
+  import('./components/CatCafeGallery').then((m) => ({ default: m.CatCafeGallery }))
+);
+const ParentDashboard = lazy(() =>
+  import('./components/ParentDashboard').then((m) => ({ default: m.ParentDashboard }))
+);
+const CloudSyncModal = lazy(() =>
+  import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal }))
+);
+const ProfileBookModal = lazy(() =>
+  import('./components/ProfileBookModal').then((m) => ({ default: m.ProfileBookModal }))
+);
+const InstallGuideModal = lazy(() =>
+  import('./components/InstallGuideModal').then((m) => ({ default: m.InstallGuideModal }))
+);
 
 type RouteView =
   | { name: 'home' }
@@ -50,12 +63,19 @@ type RouteView =
       stage: StageKind;
       questions: MathQuestion[];
       isDaily?: boolean;
+      isMistakeRetry?: boolean;
       quizKey: number;
     }
   | { name: 'arena' }
   | { name: 'toolbox' }
   | { name: 'catcafe' }
   | { name: 'dashboard' };
+
+const LoadingFallback: React.FC = () => (
+  <div className="max-w-3xl mx-auto px-4 py-16 text-center text-sm font-black text-[#8A7E72]">
+    🐾 萌宠正在准备页面…
+  </div>
+);
 
 export const App: React.FC = () => {
   const [appState, setAppState] = useState<PersistedState>(() => loadAppState());
@@ -149,7 +169,6 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Auto-pull on mount, tab focus, or online recovery
   useEffect(() => {
     if (syncConfigRef.current) {
       void runCloudPullAndMerge(syncConfigRef.current);
@@ -170,7 +189,6 @@ export const App: React.FC = () => {
     };
   }, [runCloudPullAndMerge]);
 
-  // Persist localStorage & debounced cloud push
   useEffect(() => {
     sound.enabled = appState.settings.soundEnabled;
     saveAppState(appState);
@@ -194,7 +212,6 @@ export const App: React.FC = () => {
     };
   }, [appState, runCloudPush]);
 
-  // Gentle eye-care reminder timer
   useEffect(() => {
     const mins = appState.settings.eyeCareMinutes;
     if (!mins || mins <= 0) return;
@@ -300,7 +317,24 @@ export const App: React.FC = () => {
     }));
   };
 
-  const startStageQuiz = (unitId: UnitId, stage: StageKind, olympiadTopic?: OlympiadTopicId) => {
+  const computeWeakUnitIds = (): string[] => {
+    const weakSet = new Set<string>();
+    for (const m of activeProfile.mistakes) {
+      if (!m.resolved && m.unitId && m.unitId !== 'olympiad') {
+        weakSet.add(m.unitId);
+      }
+    }
+    for (const u of activeBook.units) {
+      const stat = activeProfile.unitStats[u.id];
+      if (stat && stat.total >= 2 && stat.correct / stat.total < 0.8) {
+        weakSet.add(u.id);
+      }
+    }
+    return Array.from(weakSet);
+  };
+
+  const startStageQuiz = async (unitId: UnitId, stage: StageKind, olympiadTopic?: OlympiadTopicId) => {
+    const { generateStageQuestions } = await import('./data/generators');
     const count = activeProfile.stageQuestionCount ?? 5;
     const qs = generateStageQuestions(unitId, stage, olympiadTopic, count);
     const unitMeta = getAnyUnitById(unitId);
@@ -319,10 +353,12 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const startDailyChallenge = () => {
+  const startDailyChallenge = async () => {
     const count = activeProfile.dailyQuestionCount ?? 5;
     if (count <= 0) return;
-    const qs = generateDailyQuestions(activeBook.id, count, activeProfile.skippedUnits ?? []);
+    const { generateDailyQuestions } = await import('./data/generators');
+    const weakUnitIds = computeWeakUnitIds();
+    const qs = generateDailyQuestions(activeBook.id, count, activeProfile.skippedUnits ?? [], weakUnitIds);
     if (qs.length === 0) return;
     setView({
       name: 'quiz',
@@ -331,6 +367,22 @@ export const App: React.FC = () => {
       stage: 'practice',
       questions: qs,
       isDaily: true,
+      quizKey: Date.now()
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const startMistakeRetry = async () => {
+    const { buildMistakeRetryQuestions } = await import('./data/generators');
+    const qs = buildMistakeRetryQuestions(activeProfile.mistakes, 10);
+    if (qs.length === 0) return;
+    setView({
+      name: 'quiz',
+      title: `错题专项重练（${qs.length}题）`,
+      unitId: qs[0].unitId,
+      stage: 'practice',
+      questions: qs,
+      isMistakeRetry: true,
       quizKey: Date.now()
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -355,7 +407,20 @@ export const App: React.FC = () => {
           }
         }
       };
-      if (!isCorrectFirstTry && wrongAnswer) {
+
+      // If solved during Mistake Retry, automatically mark the source mistake resolved!
+      if (!wrongAnswer && q.sourceMistakeId) {
+        next = {
+          ...next,
+          mistakes: next.mistakes.map((m) =>
+            m.id === q.sourceMistakeId ? { ...m, resolved: true } : m
+          )
+        };
+      }
+
+      if (!isCorrectFirstTry && wrongAnswer && !q.sourceMistakeId) {
+        const snapshot: MathQuestion = { ...q };
+        delete snapshot.sourceMistakeId;
         next = recordMistake(next, {
           bookId: activeBook.id,
           unitId: q.unitId,
@@ -365,7 +430,8 @@ export const App: React.FC = () => {
           wrongAnswer,
           correctAnswer: q.answer,
           explanation: q.explanation,
-          parentNote: q.parentNote
+          parentNote: q.parentNote,
+          questionSnapshot: snapshot
         });
       }
       return next;
@@ -374,11 +440,13 @@ export const App: React.FC = () => {
 
   const handleQuizFinish = (earnedStars: number, newTreasureId?: string) => {
     if (view.name !== 'quiz') return;
-    const stageKey = view.isDaily
-      ? `daily:${activeBook.id}:${getTodayStr()}`
-      : view.olympiadTopic
-        ? `olympiad:${view.olympiadTopic}:${view.stage}`
-        : `${view.unitId}:${view.stage}`;
+    const stageKey = view.isMistakeRetry
+      ? `mistake-retry:${getTodayStr()}`
+      : view.isDaily
+        ? `daily:${activeBook.id}:${getTodayStr()}`
+        : view.olympiadTopic
+          ? `olympiad:${view.olympiadTopic}:${view.stage}`
+          : `${view.unitId}:${view.stage}`;
 
     updateActiveProfile((p) => {
       const prevProg = p.stageProgress[stageKey];
@@ -468,7 +536,8 @@ export const App: React.FC = () => {
               setView({ name: 'unit', unitId: 'olympiad', olympiadTopic: topic });
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onOpenDaily={startDailyChallenge}
+            onOpenDaily={() => void startDailyChallenge()}
+            onRetryMistakes={() => void startMistakeRetry()}
             onOpenArena={() => {
               setView({ name: 'arena' });
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -488,118 +557,132 @@ export const App: React.FC = () => {
           />
         )}
 
-        {view.name === 'unit' && (
-          <UnitView
-            unitId={view.unitId}
-            olympiadTopic={view.olympiadTopic}
-            profile={activeProfile}
-            parentMode={appState.settings.parentMode}
-            onBack={() => {
-              if (view.unitId === 'olympiad' && view.olympiadTopic) {
-                setView({ name: 'unit', unitId: 'olympiad' });
-              } else {
-                setView({ name: 'home' });
-              }
-            }}
-            onSelectOlympiadHall={(topic) => {
-              setView({ name: 'unit', unitId: 'olympiad', olympiadTopic: topic });
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onStartQuiz={startStageQuiz}
-            onCompleteLearnLab={(key) => {
-              updateActiveProfile((p) => {
-                if (p.stageProgress[key]?.completed) return p;
-                return {
-                  ...p,
-                  stars: p.stars + 1,
-                  stageProgress: {
-                    ...p.stageProgress,
-                    [key]: { completed: true, bestStars: 1, attempts: 1, lastPlayed: Date.now() }
+        <Suspense fallback={<LoadingFallback />}>
+          {view.name === 'unit' && (
+            <UnitView
+              unitId={view.unitId}
+              olympiadTopic={view.olympiadTopic}
+              profile={activeProfile}
+              parentMode={appState.settings.parentMode}
+              onBack={() => {
+                if (view.unitId === 'olympiad' && view.olympiadTopic) {
+                  setView({ name: 'unit', unitId: 'olympiad' });
+                } else {
+                  setView({ name: 'home' });
+                }
+              }}
+              onSelectOlympiadHall={(topic) => {
+                setView({ name: 'unit', unitId: 'olympiad', olympiadTopic: topic });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onStartQuiz={(uId, st, topic) => void startStageQuiz(uId, st, topic)}
+              onCompleteLearnLab={(key) => {
+                updateActiveProfile((p) => {
+                  if (p.stageProgress[key]?.completed) return p;
+                  return {
+                    ...p,
+                    stars: p.stars + 1,
+                    stageProgress: {
+                      ...p.stageProgress,
+                      [key]: { completed: true, bestStars: 1, attempts: 1, lastPlayed: Date.now() }
+                    }
+                  };
+                });
+              }}
+            />
+          )}
+
+          {view.name === 'quiz' && (
+            <QuizRunner
+              key={view.quizKey}
+              title={view.title}
+              unitId={view.unitId}
+              olympiadTopic={view.olympiadTopic}
+              stage={view.stage}
+              questions={view.questions}
+              favoriteCatId={activeProfile.favoriteCatId}
+              autoSpeak={appState.settings.autoSpeak}
+              parentMode={appState.settings.parentMode}
+              unlockedTreasures={activeProfile.unlockedTreasures}
+              onRecordAnswer={handleRecordAnswer}
+              onFinish={handleQuizFinish}
+              onExit={() => {
+                if (view.isMistakeRetry) {
+                  setView({ name: 'dashboard' });
+                } else if (view.isDaily) {
+                  setView({ name: 'home' });
+                } else {
+                  setView({ name: 'unit', unitId: view.unitId, olympiadTopic: view.olympiadTopic });
+                }
+              }}
+              onPlayAgain={() => {
+                if (view.isMistakeRetry) {
+                  if (activeProfile.mistakes.some((m) => !m.resolved)) {
+                    void startMistakeRetry();
+                  } else {
+                    setView({ name: 'home' });
                   }
-                };
-              });
-            }}
-          />
-        )}
+                } else if (view.isDaily) {
+                  void startDailyChallenge();
+                } else {
+                  void startStageQuiz(view.unitId, view.stage, view.olympiadTopic);
+                }
+              }}
+            />
+          )}
 
-        {view.name === 'quiz' && (
-          <QuizRunner
-            key={view.quizKey}
-            title={view.title}
-            unitId={view.unitId}
-            olympiadTopic={view.olympiadTopic}
-            stage={view.stage}
-            questions={view.questions}
-            favoriteCatId={activeProfile.favoriteCatId}
-            autoSpeak={appState.settings.autoSpeak}
-            parentMode={appState.settings.parentMode}
-            unlockedTreasures={activeProfile.unlockedTreasures}
-            onRecordAnswer={handleRecordAnswer}
-            onFinish={handleQuizFinish}
-            onExit={() => {
-              if (view.isDaily) {
-                setView({ name: 'home' });
-              } else {
-                setView({ name: 'unit', unitId: view.unitId, olympiadTopic: view.olympiadTopic });
+          {view.name === 'arena' && (
+            <ParentChildArena
+              childName={activeProfile.name}
+              grade={activeBook.grade}
+              onBack={() => setView({ name: 'home' })}
+              onAwardStar={(s) => updateActiveProfile((p) => ({ ...p, stars: p.stars + s }))}
+            />
+          )}
+
+          {view.name === 'toolbox' && <ToolboxHub onBack={() => setView({ name: 'home' })} />}
+
+          {view.name === 'catcafe' && (
+            <CatCafeGallery
+              profile={activeProfile}
+              onSelectCat={(catId) => updateActiveProfile((p) => ({ ...p, favoriteCatId: catId }))}
+              onBack={() => setView({ name: 'home' })}
+            />
+          )}
+
+          {view.name === 'dashboard' && (
+            <ParentDashboard
+              profiles={appState.profiles}
+              activeProfile={activeProfile}
+              settings={appState.settings}
+              onBack={() => setView({ name: 'home' })}
+              onOpenCloudSync={() => setShowCloudSync(true)}
+              onRetryMistakes={() => void startMistakeRetry()}
+              onSwitchProfile={(id) => setAppState((prev) => ({ ...prev, activeProfileId: id }))}
+              onAddProfile={(name, avatar, bookId) => {
+                const created = createDefaultProfile(name, avatar, bookId);
+                setAppState((prev) => ({
+                  ...prev,
+                  profiles: [...prev.profiles, created],
+                  activeProfileId: created.id
+                }));
+              }}
+              onUpdateEyeCare={(mins) =>
+                setAppState((prev) => ({
+                  ...prev,
+                  settings: { ...prev.settings, eyeCareMinutes: mins }
+                }))
               }
-            }}
-            onPlayAgain={() => {
-              if (view.isDaily) startDailyChallenge();
-              else startStageQuiz(view.unitId, view.stage, view.olympiadTopic);
-            }}
-          />
-        )}
-
-        {view.name === 'arena' && (
-          <ParentChildArena
-            childName={activeProfile.name}
-            grade={activeBook.grade}
-            onBack={() => setView({ name: 'home' })}
-            onAwardStar={(s) => updateActiveProfile((p) => ({ ...p, stars: p.stars + s }))}
-          />
-        )}
-
-        {view.name === 'toolbox' && <ToolboxHub onBack={() => setView({ name: 'home' })} />}
-
-        {view.name === 'catcafe' && (
-          <CatCafeGallery
-            profile={activeProfile}
-            onSelectCat={(catId) => updateActiveProfile((p) => ({ ...p, favoriteCatId: catId }))}
-            onBack={() => setView({ name: 'home' })}
-          />
-        )}
-
-        {view.name === 'dashboard' && (
-          <ParentDashboard
-            profiles={appState.profiles}
-            activeProfile={activeProfile}
-            settings={appState.settings}
-            onBack={() => setView({ name: 'home' })}
-            onOpenCloudSync={() => setShowCloudSync(true)}
-            onSwitchProfile={(id) => setAppState((prev) => ({ ...prev, activeProfileId: id }))}
-            onAddProfile={(name, avatar, bookId) => {
-              const created = createDefaultProfile(name, avatar, bookId);
-              setAppState((prev) => ({
-                ...prev,
-                profiles: [...prev.profiles, created],
-                activeProfileId: created.id
-              }));
-            }}
-            onUpdateEyeCare={(mins) =>
-              setAppState((prev) => ({
-                ...prev,
-                settings: { ...prev.settings, eyeCareMinutes: mins }
-              }))
-            }
-            onResolveMistake={(id) =>
-              updateActiveProfile((p) => ({
-                ...p,
-                mistakes: p.mistakes.map((m) => (m.id === id ? { ...m, resolved: true } : m))
-              }))
-            }
-            onClearMistakes={() => updateActiveProfile((p) => ({ ...p, mistakes: [] }))}
-          />
-        )}
+              onResolveMistake={(id) =>
+                updateActiveProfile((p) => ({
+                  ...p,
+                  mistakes: p.mistakes.map((m) => (m.id === id ? { ...m, resolved: true } : m))
+                }))
+              }
+              onClearMistakes={() => updateActiveProfile((p) => ({ ...p, mistakes: [] }))}
+            />
+          )}
+        </Suspense>
       </main>
 
       <footer className="no-print hidden md:block text-center py-4 text-xs font-bold text-[#9C9184] border-t border-[#F1E5D4] bg-[#FFFBF2]/70">
@@ -627,53 +710,55 @@ export const App: React.FC = () => {
         />
       )}
 
-      {switcherTab && (
-        <ProfileBookModal
-          initialTab={switcherTab}
-          profiles={appState.profiles}
-          activeProfile={activeProfile}
-          onChangeBook={handleChangeBook}
-          onSwitchProfile={(id) => setAppState((prev) => ({ ...prev, activeProfileId: id }))}
-          onAddProfile={(name, avatar, bookId) => {
-            const created = createDefaultProfile(name, avatar, bookId);
-            setAppState((prev) => ({
-              ...prev,
-              profiles: [...prev.profiles, created],
-              activeProfileId: created.id
-            }));
-          }}
-          onEditProfile={(id, name, avatar) =>
-            setAppState((prev) => ({
-              ...prev,
-              profiles: prev.profiles.map((p) => (p.id === id ? { ...p, name, avatar } : p))
-            }))
-          }
-          onDeleteProfile={(id) =>
-            setAppState((prev) => {
-              if (prev.profiles.length <= 1) return prev;
-              const nextProfiles = prev.profiles.filter((p) => p.id !== id);
-              const nextActive = prev.activeProfileId === id ? nextProfiles[0].id : prev.activeProfileId;
-              return { ...prev, profiles: nextProfiles, activeProfileId: nextActive };
-            })
-          }
-          onClose={() => setSwitcherTab(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {switcherTab && (
+          <ProfileBookModal
+            initialTab={switcherTab}
+            profiles={appState.profiles}
+            activeProfile={activeProfile}
+            onChangeBook={handleChangeBook}
+            onSwitchProfile={(id) => setAppState((prev) => ({ ...prev, activeProfileId: id }))}
+            onAddProfile={(name, avatar, bookId) => {
+              const created = createDefaultProfile(name, avatar, bookId);
+              setAppState((prev) => ({
+                ...prev,
+                profiles: [...prev.profiles, created],
+                activeProfileId: created.id
+              }));
+            }}
+            onEditProfile={(id, name, avatar) =>
+              setAppState((prev) => ({
+                ...prev,
+                profiles: prev.profiles.map((p) => (p.id === id ? { ...p, name, avatar } : p))
+              }))
+            }
+            onDeleteProfile={(id) =>
+              setAppState((prev) => {
+                if (prev.profiles.length <= 1) return prev;
+                const nextProfiles = prev.profiles.filter((p) => p.id !== id);
+                const nextActive = prev.activeProfileId === id ? nextProfiles[0].id : prev.activeProfileId;
+                return { ...prev, profiles: nextProfiles, activeProfileId: nextActive };
+              })
+            }
+            onClose={() => setSwitcherTab(null)}
+          />
+        )}
 
-      {showCloudSync && (
-        <CloudSyncModal
-          config={syncConfig}
-          status={syncStatus}
-          errorMessage={syncError}
-          onCreateAndBind={handleCreateCloudSync}
-          onJoinExisting={handleJoinCloudSync}
-          onSyncNow={handleManualSyncNow}
-          onDisconnect={handleDisconnectCloudSync}
-          onClose={() => setShowCloudSync(false)}
-        />
-      )}
+        {showCloudSync && (
+          <CloudSyncModal
+            config={syncConfig}
+            status={syncStatus}
+            errorMessage={syncError}
+            onCreateAndBind={handleCreateCloudSync}
+            onJoinExisting={handleJoinCloudSync}
+            onSyncNow={handleManualSyncNow}
+            onDisconnect={handleDisconnectCloudSync}
+            onClose={() => setShowCloudSync(false)}
+          />
+        )}
 
-      {showInstallModal && <InstallGuideModal onClose={() => setShowInstallModal(false)} />}
+        {showInstallModal && <InstallGuideModal onClose={() => setShowInstallModal(false)} />}
+      </Suspense>
     </div>
   );
 };

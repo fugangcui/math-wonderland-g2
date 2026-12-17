@@ -1,10 +1,32 @@
-import type { MathBookId, MathQuestion, OlympiadTopicId, StageKind, UnitId } from '../../types';
+import type { MathBookId, MathQuestion, MistakeRecord, OlympiadTopicId, StageKind, UnitId } from '../../types';
 import { getMathBookById } from '../mathBooks';
-import { generateGrade2BOlympiad, generateGrade2BUnit, generateGrade3AOlympiad, generateGrade3AUnit, generateGrade3BOlympiad, generateGrade3BUnit } from './grade2B3';
-import { generateGrade4AOlympiad, generateGrade4AUnit, generateGrade4BOlympiad, generateGrade4BUnit } from './grade4';
-import { generateGrade5AOlympiad, generateGrade5AUnit, generateGrade5BOlympiad, generateGrade5BUnit } from './grade5';
-import { generateGrade6AOlympiad, generateGrade6AUnit, generateGrade6BOlympiad, generateGrade6BUnit } from './grade6';
-import { pick, shuffle } from './helpers';
+import {
+  generateGrade2BOlympiad,
+  generateGrade2BUnit,
+  generateGrade3AOlympiad,
+  generateGrade3AUnit,
+  generateGrade3BOlympiad,
+  generateGrade3BUnit
+} from './grade2B3';
+import {
+  generateGrade4AOlympiad,
+  generateGrade4AUnit,
+  generateGrade4BOlympiad,
+  generateGrade4BUnit
+} from './grade4';
+import {
+  generateGrade5AOlympiad,
+  generateGrade5AUnit,
+  generateGrade5BOlympiad,
+  generateGrade5BUnit
+} from './grade5';
+import {
+  generateGrade6AOlympiad,
+  generateGrade6AUnit,
+  generateGrade6BOlympiad,
+  generateGrade6BUnit
+} from './grade6';
+import { pick, shuffle, uid } from './helpers';
 import { generateOlympiadQuestions } from './olympiad';
 import { generateUnit1Questions } from './unit1Addition';
 import { generateUnit2Questions } from './unit2Measure';
@@ -38,7 +60,6 @@ function generateRawStageQuestions(
     return dispatchOlympiad(olympiadTopic ?? 'balance', stage);
   }
 
-  // Grade 2A built-in rich interactive units
   switch (unitId) {
     case 'unit1-addsub':
       return generateUnit1Questions(stage);
@@ -60,7 +81,6 @@ function generateRawStageQuestions(
       return generateUnit9Questions(stage);
   }
 
-  // Grade 2B ~ 6B textbook units
   if (unitId.startsWith('2B-')) return generateGrade2BUnit(unitId, stage);
   if (unitId.startsWith('3A-')) return generateGrade3AUnit(unitId, stage);
   if (unitId.startsWith('3B-')) return generateGrade3BUnit(unitId, stage);
@@ -74,10 +94,6 @@ function generateRawStageQuestions(
   return generateUnit1Questions(stage);
 }
 
-/**
- * Generate stage questions for ANY grade 2A..6B unit or Olympiad hall,
- * supporting custom question counts (e.g., 3..12).
- */
 export function generateStageQuestions(
   unitId: UnitId,
   stage: StageKind,
@@ -102,13 +118,14 @@ export function generateStageQuestions(
 }
 
 /**
- * Daily warm-up tailored to active grade book (2A..6B), respecting dailyQuestionCount (0..20)
- * and automatically skipping units marked as "已掌握·不用练".
+ * Daily warm-up tailored to active grade book (2A..6B), respecting dailyQuestionCount (0..20),
+ * skipping "已掌握·不用练" units, and prioritizing weak units (unresolved mistakes / low accuracy).
  */
 export function generateDailyQuestions(
   bookId: MathBookId = '2A',
   count = 5,
-  skippedUnits: string[] = []
+  skippedUnits: string[] = [],
+  weakUnitIds: string[] = []
 ): MathQuestion[] {
   const safeCount = Math.max(0, Math.min(20, Math.floor(count)));
   if (safeCount === 0) return [];
@@ -122,9 +139,20 @@ export function generateDailyQuestions(
   const olySlots = safeCount >= 3 && book.olympiadHalls.length > 0 ? 1 : 0;
   const stdSlots = safeCount - olySlots;
 
-  const shuffledUnits = shuffle(unitPool);
+  // Prioritize weak units for up to half of standard slots
+  const weakSet = new Set(weakUnitIds);
+  const weakPool = shuffle(unitPool.filter((u) => weakSet.has(u.id)));
+  const freshPool = shuffle(unitPool.filter((u) => !weakSet.has(u.id)));
+  const weakQuota = weakPool.length > 0 ? Math.min(weakPool.length, Math.max(1, Math.ceil(stdSlots / 2))) : 0;
+
+  const orderedUnits = [
+    ...weakPool.slice(0, weakQuota),
+    ...freshPool,
+    ...weakPool.slice(weakQuota)
+  ];
+
   for (let i = 0; i < stdSlots; i++) {
-    const u = shuffledUnits[i % shuffledUnits.length];
+    const u = orderedUnits[i % orderedUnits.length];
     const qs = generateRawStageQuestions(u.id, 'practice');
     if (qs.length > 0) picked.push(pick(qs));
   }
@@ -139,8 +167,69 @@ export function generateDailyQuestions(
 }
 
 /**
- * Generate a printable A4 paper practice sheet for ANY book (2A..6B) or focus unit.
+ * Convert unresolved MistakeRecords into immediately playable retry questions.
+ * Solving a retry question automatically marks the source mistake as resolved!
  */
+export function buildMistakeRetryQuestions(mistakes: MistakeRecord[], limit = 10): MathQuestion[] {
+  const unresolved = mistakes.filter((m) => !m.resolved).slice(0, limit);
+  const out: MathQuestion[] = [];
+
+  for (const m of unresolved) {
+    if (m.questionSnapshot) {
+      out.push({
+        ...m.questionSnapshot,
+        id: uid('retry'),
+        sourceMistakeId: m.id
+      });
+      continue;
+    }
+
+    // Legacy mistake without snapshot: reconstruct clean playable question
+    const ans = m.correctAnswer.trim();
+    const isFrac = /^\d+\/\d+$/.test(ans);
+    const isNum = !isFrac && Number.isFinite(Number(ans.replace(/−/g, '-')));
+
+    if (isNum || isFrac) {
+      out.push({
+        id: uid('retry'),
+        unitId: m.unitId,
+        olympiadTopic: m.olympiadTopic,
+        stage: 'practice',
+        tag: `错题重练 · ${m.tag}`,
+        prompt: m.prompt,
+        interaction: {
+          kind: 'number-input',
+          allowDecimal: ans.includes('.'),
+          allowNegative: ans.startsWith('-') || ans.startsWith('−'),
+          allowFraction: isFrac
+        },
+        answer: ans.replace(/−/g, '-'),
+        hints: [
+          '再仔细读一遍题目里的关键数字和单位哦！',
+          `上次答成了「${m.wrongAnswer}」，先检查一下哪里容易算错。`,
+          m.explanation
+        ],
+        explanation: m.explanation,
+        parentNote: m.parentNote,
+        sourceMistakeId: m.id
+      });
+    } else {
+      // Non-numeric legacy mistake: pick a fresh question from the same unit/hall and link it
+      const pool = generateRawStageQuestions(m.unitId, 'practice', m.olympiadTopic);
+      if (pool.length > 0) {
+        out.push({
+          ...pool[0],
+          id: uid('retry'),
+          tag: `同类错题重练 · ${m.tag}`,
+          sourceMistakeId: m.id
+        });
+      }
+    }
+  }
+
+  return out;
+}
+
 export function generatePrintableWorksheet(
   focusUnitId?: UnitId,
   bookId: MathBookId = '2A'

@@ -29,6 +29,7 @@ interface WorldMapProps {
   onSelectUnit: (unitId: UnitId) => void;
   onSelectOlympiadHall: (topic: OlympiadTopicId) => void;
   onOpenDaily: () => void;
+  onRetryMistakes: () => void;
   onOpenArena: () => void;
   onOpenToolbox: () => void;
   onOpenCatCafe: () => void;
@@ -45,6 +46,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   onSelectUnit,
   onSelectOlympiadHall,
   onOpenDaily,
+  onRetryMistakes,
   onOpenArena,
   onOpenToolbox,
   onOpenCatCafe,
@@ -60,6 +62,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   const stageCount = profile.stageQuestionCount ?? 5;
   const skippedSet = new Set(profile.skippedUnits ?? []);
   const skippedInBook = book.units.filter((u) => skippedSet.has(u.id)).length;
+  const unresolvedMistakesCount = profile.mistakes.filter((m) => !m.resolved).length;
 
   const getUnitStars = (unitId: UnitId) => {
     const p = profile.stageProgress[`${unitId}:practice`]?.bestStars ?? 0;
@@ -193,6 +196,19 @@ export const WorldMap: React.FC<WorldMapProps> = ({
               <BarChart3 className="w-3.5 h-3.5 shrink-0" />
               <span>学情与打印</span>
             </button>
+            {unresolvedMistakesCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.pop();
+                  onRetryMistakes();
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[#FFF0EC] border border-[#FFB899] text-xs font-black text-[#C93B1B] inline-flex items-center gap-1 whitespace-nowrap hover:bg-[#FFE4DA]"
+              >
+                <Flame className="w-3.5 h-3.5 shrink-0" />
+                <span>重练错题({unresolvedMistakesCount})</span>
+              </button>
+            )}
           </div>
 
           <button

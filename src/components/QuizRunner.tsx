@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, HelpCircle, Lightbulb, RotateCcw, Sparkles, Star, Volume2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, HelpCircle, Lightbulb, PenTool, RotateCcw, Sparkles, Star, Volume2 } from 'lucide-react';
 import { getCatBuddyById } from '../data/cats';
 import { getAnyOlympiadHallById, getAnyUnitById } from '../data/mathBooks';
 import { TREASURES } from '../data/treasures';
@@ -15,6 +15,7 @@ import { EqualizeLab, NumberGridLab, VerticalPuzzleLab } from './interactives/Ol
 import { QuestionDiagram } from './interactives/QuestionDiagram';
 import { RulerLab } from './interactives/RulerLab';
 import { ParentGuideCard } from './ParentGuideDrawer';
+import { ScratchpadCanvas } from './ScratchpadCanvas';
 import { TouchNumPad } from './TouchNumPad';
 
 interface QuizRunnerProps {
@@ -86,6 +87,7 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
   const [firstTryCorrectTotal, setFirstTryCorrectTotal] = useState(0);
   const [finished, setFinished] = useState(false);
   const [showParentDrawer, setShowParentDrawer] = useState(false);
+  const [showScratchpad, setShowScratchpad] = useState(false);
   const [awardedTreasure, setAwardedTreasure] = useState<string | undefined>(undefined);
 
   const q = questions[idx];
@@ -297,11 +299,11 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
           <span className="px-3 py-1 rounded-full bg-[#FFF3D1] text-[#8A5000] font-black text-xs whitespace-nowrap">
             ✨ {q.tag}
           </span>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => speech.speak(q.speechText ?? q.prompt)}
-              className="toy-btn bg-[#E8FBF8] border-2 border-[#A6E6DC] text-[#127A71] px-3 py-1.5 rounded-xl font-black text-xs inline-flex items-center gap-1 whitespace-nowrap"
+              className="toy-btn bg-[#E8FBF8] border-2 border-[#A6E6DC] text-[#127A71] px-2.5 py-1.5 rounded-xl font-black text-xs inline-flex items-center gap-1 whitespace-nowrap"
             >
               <Volume2 className="w-3.5 h-3.5 shrink-0" />
               <span>读题</span>
@@ -310,10 +312,25 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
               type="button"
               onClick={() => {
                 sound.click();
+                setShowScratchpad((v) => !v);
+              }}
+              className={`toy-btn px-2.5 py-1.5 rounded-xl font-black text-xs inline-flex items-center gap-1 whitespace-nowrap ${
+                showScratchpad
+                  ? 'bg-[#FFE8DC] border-2 border-[#FF7A59] text-[#C93B1B]'
+                  : 'bg-[#FFF8EC] border-2 border-[#EAD9C3] text-[#6E563B]'
+              }`}
+            >
+              <PenTool className="w-3.5 h-3.5 shrink-0" />
+              <span>草稿纸</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.click();
                 setHintLevel((h) => Math.min(3, h + 1));
               }}
               disabled={hintLevel >= 3 || status === 'correct'}
-              className="toy-btn bg-[#F3EEFF] border-2 border-[#D4C2FF] text-[#533899] px-3 py-1.5 rounded-xl font-black text-xs inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-40"
+              className="toy-btn bg-[#F3EEFF] border-2 border-[#D4C2FF] text-[#533899] px-2.5 py-1.5 rounded-xl font-black text-xs inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-40"
             >
               <HelpCircle className="w-3.5 h-3.5 shrink-0" />
               <span>锦囊 ({hintLevel}/3)</span>
@@ -325,6 +342,9 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
         <div className="text-lg sm:text-2xl font-black text-[#2D2A32] leading-relaxed">
           {q.prompt}
         </div>
+
+        {/* 可折叠手写草稿纸白板 */}
+        {showScratchpad && <ScratchpadCanvas resetKey={q.id} />}
 
         {q.visual && (
           <div className="flex justify-center py-1">

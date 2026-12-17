@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meow-math-v4';
+const CACHE_NAME = 'meow-math-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,8 @@ const CORE_ASSETS = [
   './pets/corgi-puppy.jpg',
   './pets/shiba-smile.jpg',
   './pets/golden-puppy.jpg',
+  './pets/smiling-lamb.jpg',
+  './pets/meadow-lamb.jpg',
   './pets/red-squirrel.jpg',
   './pets/chipmunk.jpg',
   './pets/yellow-duckling.jpg',

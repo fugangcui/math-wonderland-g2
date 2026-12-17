@@ -1,4 +1,4 @@
-export type PetCategory = 'cat' | 'dog' | 'squirrel' | 'duck' | 'snowman' | 'more';
+export type PetCategory = 'cat' | 'dog' | 'sheep' | 'squirrel' | 'duck' | 'snowman' | 'more';
 
 export interface PetCategoryMeta {
   id: PetCategory;
@@ -25,6 +25,14 @@ export const PET_CATEGORIES: PetCategoryMeta[] = [
     emoji: '🐶',
     heroGradient: 'from-[#FFFDF7] via-[#FFF7E0] to-[#FFE8BD]',
     activeChipClass: 'bg-[#E69200] text-white border-[#E69200]'
+  },
+  {
+    id: 'sheep',
+    label: '软萌小羊',
+    shortLabel: '小羊',
+    emoji: '🐑',
+    heroGradient: 'from-[#FBFFF8] via-[#F1FCEB] to-[#E3F7DC]',
+    activeChipClass: 'bg-[#3EA35D] text-white border-[#3EA35D]'
   },
   {
     id: 'squirrel',
@@ -274,6 +282,34 @@ export const CAT_BUDDIES: CatBuddy[] = [
     accentBorder: 'border-[#F0CE7A]',
     unlockStars: 0,
     cheerLine: '别怕难，蛋黄蹲在旁边等你慢慢算出来～'
+  },
+
+  // =============== 🐑 软萌小羊 (2) ===============
+  {
+    id: 'sheep-smile',
+    category: 'sheep',
+    emoji: '🐑',
+    name: '咩咩',
+    breedCn: '微笑小羊',
+    personality: '爱笑软绵绵，慢慢陪你把每题想透',
+    photo: 'pets/smiling-lamb.jpg',
+    accentBg: 'bg-[#F2FBEF]',
+    accentBorder: 'border-[#B4E0AD]',
+    unlockStars: 0,
+    cheerLine: '咩～别着急，一步一步算，小羊陪你稳稳拿满星！'
+  },
+  {
+    id: 'sheep-meadow',
+    category: 'sheep',
+    emoji: '🐑',
+    name: '云朵羊',
+    breedCn: '草地小羊',
+    personality: '在青草地上排排站，擅长画图解应用题',
+    photo: 'pets/meadow-lamb.jpg',
+    accentBg: 'bg-[#EEF9EA]',
+    accentBorder: 'border-[#A7D99F]',
+    unlockStars: 0,
+    cheerLine: '像数草地上的小羊一样画个图，难题一下就明白啦！'
   },
 
   // =============== 🐿️ 小松鼠 (2) ===============

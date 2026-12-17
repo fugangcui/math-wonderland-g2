@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Cloud, Eye, Plus, Printer, RefreshCw, Trash2, UserPlus } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Cloud, Eye, Flame, Plus, Printer, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { generatePrintableWorksheet } from '../data/generators';
 import { getMathBookById, MATH_BOOKS } from '../data/mathBooks';
 import type { AppSettings, ChildProfile, MathBookId, MathQuestion, UnitId } from '../types';
@@ -11,6 +11,7 @@ interface ParentDashboardProps {
   settings: AppSettings;
   onBack: () => void;
   onOpenCloudSync: () => void;
+  onRetryMistakes: () => void;
   onSwitchProfile: (id: string) => void;
   onAddProfile: (name: string, avatar: string, bookId: MathBookId) => void;
   onUpdateEyeCare: (minutes: number) => void;
@@ -26,6 +27,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   settings,
   onBack,
   onOpenCloudSync,
+  onRetryMistakes,
   onSwitchProfile,
   onAddProfile,
   onUpdateEyeCare,
@@ -147,6 +149,21 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                 {activeBook.label}还没有做题记录哦！建议先从第 1 单元【{activeBook.units[0].emoji} {activeBook.units[0].title}】或首页「每日热身」开始，边玩互动教具边学更轻松！
               </p>
             )}
+            {unresolvedMistakes.length > 0 && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.pop();
+                    onRetryMistakes();
+                  }}
+                  className="toy-btn toy-btn-coral px-4 py-2 rounded-xl font-black text-xs sm:text-sm inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Flame className="w-4 h-4 shrink-0" />
+                  <span>重练 {unresolvedMistakes.length} 道未掌握错题</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="toy-card p-4 sm:p-5 space-y-3">
@@ -191,19 +208,34 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                 记录孩子第一次答错的题目与讲题要点，讲通后点“已掌握”消除！
               </p>
             </div>
-            {activeProfile.mistakes.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  sound.click();
-                  onClearMistakes();
-                }}
-                className="toy-btn toy-btn-cream px-3 py-1.5 rounded-xl font-bold text-xs text-[#C93B1B] inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span>清空记录</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {unresolvedMistakes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.pop();
+                    onRetryMistakes();
+                  }}
+                  className="toy-btn toy-btn-coral px-3.5 py-1.5 rounded-xl font-black text-xs inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Flame className="w-3.5 h-3.5 shrink-0" />
+                  <span>一键重练 ({unresolvedMistakes.length})</span>
+                </button>
+              )}
+              {activeProfile.mistakes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.click();
+                    onClearMistakes();
+                  }}
+                  className="toy-btn toy-btn-cream px-3 py-1.5 rounded-xl font-bold text-xs text-[#C93B1B] inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>清空记录</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {unresolvedMistakes.length === 0 ? (

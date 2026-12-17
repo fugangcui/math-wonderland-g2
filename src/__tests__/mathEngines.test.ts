@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { HUARONG_LEVELS, type HuarongBlock } from '../components/interactives/SymmetryHuarongLab';
 import { CURRICULUM_UNITS, OLYMPIAD_HALLS } from '../data/curriculum';
-import { generateDailyQuestions, generatePrintableWorksheet, generateStageQuestions } from '../data/generators';
+import {
+  buildMistakeRetryQuestions,
+  generateDailyQuestions,
+  generatePrintableWorksheet,
+  generateStageQuestions
+} from '../data/generators';
 import { formatMoneyJiao, getTimesKoujue } from '../data/generators/helpers';
+import { CAT_BUDDIES, PET_CATEGORIES } from '../data/cats';
 import { ALL_MATH_UNITS, ALL_OLYMPIAD_HALLS, MATH_BOOKS } from '../data/mathBooks';
-import type { MathQuestion } from '../types';
+import { formatMathSpeechText } from '../utils/speech';
+import type { MathQuestion, MistakeRecord } from '../types';
 
 function assertQuestionValid(q: MathQuestion) {
   expect(q.id).toBeTruthy();
@@ -239,5 +246,62 @@ describe('Meow Math Wonderland (BNU Grades 2-6) - Full 10-Book Engine Verificati
 
     const stepsList = HUARONG_LEVELS.map((lv) => solveMinSteps(lv.blocks));
     expect(stepsList).toEqual([4, 11, 19]);
+  });
+
+  it('formats upper-grade math symbols and units cleanly for speech narration', () => {
+    expect(formatMathSpeechText('面积 12cm²，体积 8dm³')).toContain('12平方厘米');
+    expect(formatMathSpeechText('面积 12cm²，体积 8dm³')).toContain('8立方分米');
+    expect(formatMathSpeechText('3/4 等于 75%')).toBe('4分之3 等于 百分之75');
+    expect(formatMathSpeechText('π 取 3.14，温度为 -5℃，角度 90°')).toBe('派 取 3.14，温度为负5摄氏度，角度 90度');
+    expect(formatMathSpeechText('比例 3:5，发车 08:15')).toBe('比例 3比5，发车 8点15分');
+  });
+
+  it('prioritizes weak units in daily warm-up and builds playable mistake retry questions', () => {
+    const daily = generateDailyQuestions('6A', 5, [], ['6A-u1']);
+    expect(daily).toHaveLength(5);
+    expect(daily.some((q) => q.unitId === '6A-u1')).toBe(true);
+
+    const sampleQ = generateStageQuestions('6A-u1', 'practice', undefined, 1)[0];
+    const mistakes: MistakeRecord[] = [
+      {
+        id: 'm-snap',
+        bookId: '6A',
+        unitId: '6A-u1',
+        tag: sampleQ.tag,
+        prompt: sampleQ.prompt,
+        wrongAnswer: '999',
+        correctAnswer: sampleQ.answer,
+        explanation: sampleQ.explanation,
+        parentNote: sampleQ.parentNote,
+        questionSnapshot: sampleQ,
+        timestamp: Date.now(),
+        resolved: false
+      },
+      {
+        id: 'm-legacy',
+        bookId: '4B',
+        unitId: '4B-u1',
+        tag: '小数加法',
+        prompt: '计算 1.25 + 2.5 = ?',
+        wrongAnswer: '3.3',
+        correctAnswer: '3.75',
+        explanation: '小数点对齐再相加',
+        parentNote: '提醒孩子对齐十分位与百分位',
+        timestamp: Date.now() - 1000,
+        resolved: false
+      }
+    ];
+    const retryQs = buildMistakeRetryQuestions(mistakes);
+    expect(retryQs).toHaveLength(2);
+    expect(retryQs[0].sourceMistakeId).toBe('m-snap');
+    expect(retryQs[1].sourceMistakeId).toBe('m-legacy');
+    retryQs.forEach(assertQuestionValid);
+  });
+
+  it('includes all 7 pet themes including sheep (lambs) with 27 real buddies', () => {
+    expect(PET_CATEGORIES.map((c) => c.id)).toContain('sheep');
+    expect(PET_CATEGORIES).toHaveLength(7);
+    expect(CAT_BUDDIES).toHaveLength(27);
+    expect(CAT_BUDDIES.filter((p) => p.category === 'sheep')).toHaveLength(2);
   });
 });
